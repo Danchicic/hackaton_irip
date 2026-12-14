@@ -1,0 +1,5 @@
+.ruff_cache/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.env

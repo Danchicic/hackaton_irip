@@ -1,0 +1,522 @@
+import uuid
+from datetime import date, datetime
+from typing import Any, Literal
+
+from pydantic import Field
+
+from skillproof.domain.assignments.entities import (
+    AssignmentStatus,
+    FeedbackMode,
+    LockableField,
+    QuestionKind,
+    ScenarioStatus,
+    SubmissionFormat,
+    UpdatedBy,
+)
+from skillproof.domain.reviews.entities import RequirementResultStatus, RunStatus, SimilarityLevel
+from skillproof.domain.submissions.entities import AttemptStatus, SandboxStatus
+from skillproof.presentation.api.schemas.base import RequestSchema, Schema
+from skillproof.presentation.api.schemas.common import FileInfo, GroupWithCount, NamedRef, SemesterInfo
+
+# --- 5.2 главная ---------------------------------------------------------------------------------
+
+AssignmentSortField = Literal["title", "group", "discipline", "created_at", "deadline", "submitted", "status"]
+SortOrder = Literal["asc", "desc"]
+
+
+class TeacherAssignmentRow(Schema):
+    id: uuid.UUID
+    title: str
+    group: NamedRef
+    discipline: NamedRef
+    created_at: datetime
+    deadline_at: datetime
+    deadline_date: date
+    submitted_count: int
+    total_students: int
+    status: AssignmentStatus
+
+
+class TeacherAssignmentList(Schema):
+    items: list[TeacherAssignmentRow]
+    total: int
+    semester: SemesterInfo | None
+
+
+class StatusOption(Schema):
+    value: AssignmentStatus
+    label: str
+
+
+class CourseNode(Schema):
+    id: uuid.UUID
+    number: int
+    groups: list[NamedRef]
+
+
+class InstituteNode(Schema):
+    id: uuid.UUID
+    code: str
+    name: str
+    courses: list[CourseNode]
+
+
+class TeacherFilters(Schema):
+    statuses: list[StatusOption]
+    disciplines: list[NamedRef]
+    institutes: list[InstituteNode]
+
+
+# --- 5.3 мастер ----------------------------------------------------------------------------------
+
+
+class DisciplineWithGroups(Schema):
+    id: uuid.UUID
+    name: str
+    groups: list[GroupWithCount]
+
+
+class TeachingLoad(Schema):
+    semester: SemesterInfo | None
+    disciplines: list[DisciplineWithGroups]
+
+
+class RequirementSource(Schema):
+    kind: Literal["methodology", "memory", "chat", "manual"]
+    label: str | None = Field(default=None, description="Например «Раздел 2 методички»")
+    ref: str | None = None
+
+
+class Requirement(Schema):
+    id: uuid.UUID
+    position: int
+    text: str
+    check_hint: str | None
+    sources: list[RequirementSource]
+    updated_by: UpdatedBy
+    updated_at: datetime
+
+
+class RequirementList(Schema):
+    items: list[Requirement]
+
+
+class Question(Schema):
+    id: uuid.UUID
+    kind: QuestionKind
+    position: int
+    text: str
+    options: list[str] | None = Field(description="Варианты закрытого вопроса")
+    correct_option: int | None = Field(description="Индекс верного варианта в `options`")
+    reference_answer: str | None
+
+
+class Scenario(Schema):
+    id: uuid.UUID
+    title: str
+    conditions: str
+    steps: list[str]
+    expected: str
+    evidence_ids: list[str]
+    status: ScenarioStatus
+    created_at: datetime
+
+
+class ScenarioList(Schema):
+    items: list[Scenario]
+
+
+class AssignmentDraft(Schema):
+    assignment_id: uuid.UUID
+    version_id: uuid.UUID
+    version_number: int
+    is_published: bool = Field(description="У задания уже есть опубликованная версия (экран 6а)")
+    title: str
+    discipline: NamedRef
+    group: GroupWithCount
+    deadline_at: datetime
+    deadline_date: date
+    submission_format: SubmissionFormat
+    methodology: FileInfo | None
+    open_pool_visible: bool
+    feedback_mode: FeedbackMode
+    requirements: list[Requirement]
+    questions: list[Question]
+    scenarios: list[Scenario]
+    chat_id: uuid.UUID | None = Field(description="Чат AssignmentAgent; `null`, пока чат не открыт")
+    locked_fields: list[LockableField]
+    updated_at: datetime
+
+
+class AssignmentCreate(RequestSchema):
+    title: str = Field(min_length=1, max_length=300)
+    discipline_id: uuid.UUID
+    group_id: uuid.UUID
+    deadline_date: date = Field(description="Дата дедлайна; срок — 23:59:59 этой даты в `APP_TIMEZONE`")
+    submission_format: SubmissionFormat
+    methodology_file_id: uuid.UUID | None = None
+
+
+class DraftPatch(RequestSchema):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    discipline_id: uuid.UUID | None = None
+    group_id: uuid.UUID | None = None
+    deadline_date: date | None = None
+    submission_format: SubmissionFormat | None = None
+    methodology_file_id: uuid.UUID | None = Field(default=None, description="`null` — убрать методичку")
+    open_pool_visible: bool | None = None
+
+
+class RequirementInput(RequestSchema):
+    id: uuid.UUID | None = Field(default=None, description="Существующее требование; без `id` — новое")
+    text: str = Field(min_length=1, max_length=2000)
+    check_hint: str | None = Field(default=None, max_length=2000)
+
+
+class QuestionInput(RequestSchema):
+    id: uuid.UUID | None = None
+    kind: QuestionKind
+    text: str = Field(min_length=1, max_length=2000)
+    options: list[str] | None = None
+    correct_option: int | None = Field(default=None, ge=0)
+    reference_answer: str | None = Field(default=None, max_length=5000)
+
+
+class DraftReplace(RequestSchema):
+    title: str = Field(min_length=1, max_length=300)
+    discipline_id: uuid.UUID
+    group_id: uuid.UUID
+    deadline_date: date
+    submission_format: SubmissionFormat
+    methodology_file_id: uuid.UUID | None = None
+    open_pool_visible: bool
+    requirements: list[RequirementInput]
+    questions: list[QuestionInput]
+    publish: bool = Field(default=False, description="Опубликовать версию в той же транзакции")
+
+
+class PublishResult(Schema):
+    assignment_id: uuid.UUID
+    version_id: uuid.UUID
+    version_number: int
+    published_at: datetime
+
+
+class DraftSaveResult(Schema):
+    assignment_id: uuid.UUID
+    published: PublishResult | None = Field(description="Заполнено, если запрос был с `publish: true`")
+    draft: AssignmentDraft | None = Field(description="Черновик после сохранения; `null` после публикации")
+
+
+class RequirementCreate(RequestSchema):
+    text: str = Field(min_length=1, max_length=2000)
+    check_hint: str | None = Field(default=None, max_length=2000)
+
+
+class RequirementPatch(RequestSchema):
+    text: str | None = Field(default=None, min_length=1, max_length=2000)
+    check_hint: str | None = Field(default=None, max_length=2000)
+
+
+class RequirementOrder(RequestSchema):
+    ids: list[uuid.UUID] = Field(description="Все требования черновика в новом порядке")
+
+
+class QuestionCreate(RequestSchema):
+    kind: QuestionKind
+    text: str = Field(min_length=1, max_length=2000)
+    options: list[str] | None = None
+    correct_option: int | None = Field(default=None, ge=0)
+    reference_answer: str | None = Field(default=None, max_length=5000)
+
+
+class QuestionPatch(RequestSchema):
+    text: str | None = Field(default=None, min_length=1, max_length=2000)
+    options: list[str] | None = None
+    correct_option: int | None = Field(default=None, ge=0)
+    reference_answer: str | None = Field(default=None, max_length=5000)
+
+
+class QuestionsGenerate(RequestSchema):
+    kind: QuestionKind
+    count: int = Field(default=3, ge=1, le=10)
+    client_message_id: uuid.UUID
+
+
+class AssignmentChatMessageCreate(RequestSchema):
+    text: str = Field(min_length=1, max_length=8000)
+    use_methodology: bool = True
+    use_memory: bool = True
+    client_message_id: uuid.UUID = Field(description="UUID от фронтенда; повтор с тем же значением не создаёт запуск")
+
+
+# --- чат (общий формат docs/agents/prd.md, раздел 8) ---------------------------------------------
+
+
+class ChatStep(Schema):
+    node: str | None = None
+    tool: str | None = None
+    status: str
+    summary: str | None = None
+
+
+class ChatEvidence(Schema):
+    id: str
+    kind: Literal["file", "page", "log", "test", "http"]
+    ref: Any = Field(description="Ссылка на источник: файл и строки, страница, журнал, тест, HTTP")
+    excerpt: str | None = None
+    run_id: str | None = None
+
+
+class ChatMessage(Schema):
+    id: str
+    role: Literal["teacher", "assistant"]
+    text: str
+    created_at: datetime
+    run_id: str | None = None
+    run_status: RunStatus | None = None
+    steps: list[ChatStep] = Field(default_factory=list)
+    evidence: list[ChatEvidence] = Field(default_factory=list)
+    draft: dict[str, Any] | None = None
+
+
+class ChatHistory(Schema):
+    chat_id: uuid.UUID
+    items: list[ChatMessage]
+
+
+class ChatAccepted(Schema):
+    chat_id: uuid.UUID
+    client_message_id: uuid.UUID
+
+
+# --- 5.4 работа ----------------------------------------------------------------------------------
+
+
+class AssignmentCounters(Schema):
+    submitted: int = Field(description="Сдано (студентов с попыткой)")
+    total_students: int
+    awaiting_grade: int = Field(description="Ждут оценки")
+    graded: int = Field(description="Оценено")
+
+
+class TeacherAssignmentDetail(Schema):
+    id: uuid.UUID
+    title: str
+    discipline: NamedRef
+    group: GroupWithCount
+    deadline_at: datetime
+    deadline_date: date
+    submission_format: SubmissionFormat
+    status: AssignmentStatus
+    version_number: int
+    has_draft: bool = Field(description="Есть незавершённый черновик правки (экран 6а)")
+    open_pool_visible: bool
+    methodology: FileInfo | None
+    counters: AssignmentCounters
+
+
+SubmissionSortField = Literal[
+    "student", "submitted_at", "similarity", "ai_generation", "requirements", "grade", "status"
+]
+
+
+class StudentRef(Schema):
+    id: uuid.UUID
+    full_name: str
+
+
+class AssignmentSubmissionRow(Schema):
+    student: StudentRef
+    submission_id: uuid.UUID | None = Field(description="`null` — студент не сдал работу")
+    submitted_at: datetime | None
+    attempt_status: AttemptStatus | None
+    review_status: RunStatus | None
+    similarity_percent: int | None
+    similarity_level: SimilarityLevel | None
+    ai_generation_percent: int | None = Field(description="В первой версии всегда `null` (показывать «—»)")
+    requirements_passed: int | None
+    requirements_total: int | None
+    grade: int | None = Field(description="`null` → «Оценить»")
+
+
+class AssignmentSubmissionList(Schema):
+    items: list[AssignmentSubmissionRow]
+    total: int
+
+
+# --- 5.5 сдача глазами преподавателя -------------------------------------------------------------
+
+
+class AttemptInfo(Schema):
+    id: uuid.UUID
+    number: int
+    kind: SubmissionFormat
+    status: AttemptStatus
+    submitted_at: datetime
+    repo_url: str | None
+    commit_sha: str | None
+    comment: str | None
+    file: FileInfo | None = Field(description="Файл работы (формат «файл»)")
+    archive: FileInfo | None = Field(description="Архив проверенного коммита (формат GitHub)")
+
+
+class SubmissionMetrics(Schema):
+    similarity_percent: int | None
+    similarity_level: SimilarityLevel | None
+    ai_generation_percent: int | None
+    requirements_passed: int | None
+    requirements_total: int | None
+
+
+class ReviewSummary(Schema):
+    id: uuid.UUID
+    number: int
+    status: RunStatus
+    requirements_passed: int | None
+    requirements_total: int | None
+    teacher_summary: str | None
+    partial_reason: str | None
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class RequirementCheck(Schema):
+    requirement_id: uuid.UUID
+    position: int
+    text: str
+    status: RequirementResultStatus | None = Field(description="`null` — проверки ещё нет")
+    explanation: str | None
+    evidence: list[dict[str, Any]]
+
+
+class GradeInfo(Schema):
+    value: int
+    comment: str | None
+    graded_at: datetime
+
+
+class AssignmentBrief(Schema):
+    id: uuid.UUID
+    title: str
+    submission_format: SubmissionFormat
+    discipline: NamedRef
+    group: NamedRef
+
+
+class TeacherSubmission(Schema):
+    id: uuid.UUID
+    assignment: AssignmentBrief
+    student: StudentRef
+    attempt: AttemptInfo
+    attempts_count: int
+    metrics: SubmissionMetrics
+    review: ReviewSummary | None
+    requirements: list[RequirementCheck]
+    sandbox_status: SandboxStatus | None = Field(description="Состояние песочницы для строки чата (GitHub)")
+    chat_id: uuid.UUID | None
+    grade: GradeInfo | None
+
+
+class AttemptHistoryItem(Schema):
+    id: uuid.UUID
+    number: int
+    kind: SubmissionFormat
+    status: AttemptStatus
+    submitted_at: datetime
+    repo_url: str | None
+    commit_sha: str | None
+    file: FileInfo | None
+    review: ReviewSummary | None
+    grade: GradeInfo | None
+
+
+class AttemptHistory(Schema):
+    items: list[AttemptHistoryItem]
+
+
+class SubmissionQuestionList(Schema):
+    items: list[Question]
+
+
+class IndividualQuestion(Schema):
+    id: uuid.UUID
+    text: str
+    basis: str | None
+    reference_answer: str | None
+    visible_to_student: bool
+    edited_at: datetime | None
+    created_at: datetime
+
+
+class IndividualQuestionList(Schema):
+    items: list[IndividualQuestion]
+    generating: bool = Field(description="Идёт генерация «Сгенерировать ещё»")
+
+
+class IndividualQuestionPatch(RequestSchema):
+    text: str | None = Field(default=None, min_length=1, max_length=4000)
+    visible_to_student: bool | None = None
+
+
+class VisibilityUpdate(RequestSchema):
+    visible: bool
+
+
+class GenerationAccepted(Schema):
+    request_id: uuid.UUID
+
+
+class FeedbackItem(Schema):
+    id: uuid.UUID
+    requirement_id: uuid.UUID | None
+    requirement_text: str | None
+    text: str
+    visible_to_student: bool
+    edited_at: datetime | None
+
+
+class FeedbackList(Schema):
+    items: list[FeedbackItem]
+
+
+class FeedbackPatch(RequestSchema):
+    text: str | None = Field(default=None, min_length=1, max_length=4000)
+    visible_to_student: bool | None = None
+
+
+class GradeUpdate(RequestSchema):
+    value: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=4000)
+
+
+class ReviewRerunAccepted(Schema):
+    review_run_id: uuid.UUID
+    status: RunStatus
+
+
+class SubmissionChatMessageCreate(RequestSchema):
+    text: str = Field(min_length=1, max_length=8000)
+    client_message_id: uuid.UUID
+
+
+class MemoryRule(Schema):
+    id: str
+    discipline_id: uuid.UUID
+    text: str
+    source_ref: str | None
+
+
+class MemoryRuleList(Schema):
+    items: list[MemoryRule]
+
+
+class MemoryRuleCreate(RequestSchema):
+    discipline_id: uuid.UUID
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class MemoryRulePatch(RequestSchema):
+    discipline_id: uuid.UUID
+    text: str = Field(min_length=1, max_length=2000)

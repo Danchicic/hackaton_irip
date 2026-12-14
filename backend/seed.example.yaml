@@ -1,0 +1,146 @@
+# Dev/demo data reproducing the mockup (docs/design). All people are synthetic.
+#   uv run skillproof import --file seed.example.yaml   # structure, users, teaching load, memory rules
+#   uv run skillproof demo                              # assignments, submissions, results, grades
+# Users without `password` get a generated one, written to <file>.passwords.csv next to this file.
+
+institutes:
+  - code: ИИТ
+    name: Институт информационных технологий
+    courses:
+      - number: 3
+        groups: [ИКБО-04-24]
+      - number: 4
+        groups: [ИКБО-01-23, ИКБО-02-23]
+  - code: ИКБ
+    name: Институт кибербезопасности и цифровых технологий
+    courses:
+      - number: 4
+        groups: [УЭБО-01-23]
+
+disciplines:
+  - Веб-разработка
+  - Базы данных
+  - Операционные системы
+
+semesters:
+  - name: Осенний семестр
+    starts_on: 2026-09-01
+    ends_on: 2027-01-31
+    current: true
+
+users:
+  # --- преподаватели
+  - {login: teacher, role: teacher, full_name: Королёва Анна Сергеевна, short_name: Анна Сергеевна, password: teacher123}
+  - {login: teacher_db, role: teacher, full_name: Петров Игорь Валентинович, short_name: Игорь Валентинович, password: teacher123}
+  - {login: teacher_os, role: teacher, full_name: Смирнова Ольга Павловна, short_name: Ольга Павловна, password: teacher123}
+  # --- студенты
+  # --- ИКБО-01-23 (24)
+  - {login: student, role: student, group: ИКБО-01-23, full_name: Алексеев Дмитрий, short_name: Дмитрий Алексеев, password: student123}
+  - {login: ikbo0123-02, role: student, group: ИКБО-01-23, full_name: Борисова Мария, short_name: Мария Борисова}
+  - {login: ikbo0123-03, role: student, group: ИКБО-01-23, full_name: Власов Игорь, short_name: Игорь Власов}
+  - {login: ikbo0123-04, role: student, group: ИКБО-01-23, full_name: Гусева Елена, short_name: Елена Гусева}
+  - {login: ikbo0123-05, role: student, group: ИКБО-01-23, full_name: Денисов Артём, short_name: Артём Денисов}
+  - {login: ikbo0123-06, role: student, group: ИКБО-01-23, full_name: Ершова Полина, short_name: Полина Ершова}
+  - {login: ikbo0123-07, role: student, group: ИКБО-01-23, full_name: Зайцев Кирилл, short_name: Кирилл Зайцев}
+  - {login: ikbo0123-08, role: student, group: ИКБО-01-23, full_name: Иванова Дарья, short_name: Дарья Иванова}
+  - {login: ikbo0123-09, role: student, group: ИКБО-01-23, full_name: Козлов Никита, short_name: Никита Козлов}
+  - {login: ikbo0123-10, role: student, group: ИКБО-01-23, full_name: Лебедева Анна, short_name: Анна Лебедева}
+  - {login: ikbo0123-11, role: student, group: ИКБО-01-23, full_name: Морозов Павел, short_name: Павел Морозов}
+  - {login: ikbo0123-12, role: student, group: ИКБО-01-23, full_name: Новикова Софья, short_name: Софья Новикова}
+  - {login: ikbo0123-13, role: student, group: ИКБО-01-23, full_name: Орлов Тимур, short_name: Тимур Орлов}
+  - {login: ikbo0123-14, role: student, group: ИКБО-01-23, full_name: Павлова Вера, short_name: Вера Павлова}
+  - {login: student2, role: student, group: ИКБО-01-23, full_name: Родионов Егор, short_name: Егор Родионов, password: student123}
+  - {login: ikbo0123-16, role: student, group: ИКБО-01-23, full_name: Семёнова Алиса, short_name: Алиса Семёнова}
+  - {login: ikbo0123-17, role: student, group: ИКБО-01-23, full_name: Тарасов Марк, short_name: Марк Тарасов}
+  - {login: ikbo0123-18, role: student, group: ИКБО-01-23, full_name: Устинова Ева, short_name: Ева Устинова}
+  - {login: ikbo0123-19, role: student, group: ИКБО-01-23, full_name: Филиппов Денис, short_name: Денис Филиппов}
+  - {login: ikbo0123-20, role: student, group: ИКБО-01-23, full_name: Хохлова Ника, short_name: Ника Хохлова}
+  - {login: ikbo0123-21, role: student, group: ИКБО-01-23, full_name: Чистяков Антон, short_name: Антон Чистяков}
+  - {login: ikbo0123-22, role: student, group: ИКБО-01-23, full_name: Шилова Злата, short_name: Злата Шилова}
+  - {login: ikbo0123-23, role: student, group: ИКБО-01-23, full_name: Щербаков Вадим, short_name: Вадим Щербаков}
+  - {login: ikbo0123-24, role: student, group: ИКБО-01-23, full_name: Юдина Лиза, short_name: Лиза Юдина}
+  # --- ИКБО-02-23 (24)
+  - {login: ikbo0223-01, role: student, group: ИКБО-02-23, full_name: Захаров Лев, short_name: Лев Захаров}
+  - {login: ikbo0223-02, role: student, group: ИКБО-02-23, full_name: Романов Глеб, short_name: Глеб Романов}
+  - {login: ikbo0223-03, role: student, group: ИКБО-02-23, full_name: Панов Сергей, short_name: Сергей Панов}
+  - {login: ikbo0223-04, role: student, group: ИКБО-02-23, full_name: Волков Иван, short_name: Иван Волков}
+  - {login: ikbo0223-05, role: student, group: ИКБО-02-23, full_name: Петрова Алина, short_name: Алина Петрова}
+  - {login: ikbo0223-06, role: student, group: ИКБО-02-23, full_name: Сергеев Матвей, short_name: Матвей Сергеев}
+  - {login: ikbo0223-07, role: student, group: ИКБО-02-23, full_name: Воронов Тимофей, short_name: Тимофей Воронов}
+  - {login: ikbo0223-08, role: student, group: ИКБО-02-23, full_name: Тихонова Алина, short_name: Алина Тихонова}
+  - {login: ikbo0223-09, role: student, group: ИКБО-02-23, full_name: Лаптева Ольга, short_name: Ольга Лаптева}
+  - {login: ikbo0223-10, role: student, group: ИКБО-02-23, full_name: Тихонов Михаил, short_name: Михаил Тихонов}
+  - {login: ikbo0223-11, role: student, group: ИКБО-02-23, full_name: Жуков Глеб, short_name: Глеб Жуков}
+  - {login: ikbo0223-12, role: student, group: ИКБО-02-23, full_name: Чернова Кира, short_name: Кира Чернова}
+  - {login: ikbo0223-13, role: student, group: ИКБО-02-23, full_name: Соколова Ульяна, short_name: Ульяна Соколова}
+  - {login: ikbo0223-14, role: student, group: ИКБО-02-23, full_name: Панов Роман, short_name: Роман Панов}
+  - {login: ikbo0223-15, role: student, group: ИКБО-02-23, full_name: Егорова Кира, short_name: Кира Егорова}
+  - {login: ikbo0223-16, role: student, group: ИКБО-02-23, full_name: Шарова Дарина, short_name: Дарина Шарова}
+  - {login: ikbo0223-17, role: student, group: ИКБО-02-23, full_name: Волкова Надежда, short_name: Надежда Волкова}
+  - {login: ikbo0223-18, role: student, group: ИКБО-02-23, full_name: Егорова Екатерина, short_name: Екатерина Егорова}
+  - {login: ikbo0223-19, role: student, group: ИКБО-02-23, full_name: Яковлев Олег, short_name: Олег Яковлев}
+  - {login: ikbo0223-20, role: student, group: ИКБО-02-23, full_name: Лаптев Иван, short_name: Иван Лаптев}
+  - {login: ikbo0223-21, role: student, group: ИКБО-02-23, full_name: Тихонова Дарина, short_name: Дарина Тихонова}
+  - {login: ikbo0223-22, role: student, group: ИКБО-02-23, full_name: Широкова Варвара, short_name: Варвара Широкова}
+  - {login: ikbo0223-23, role: student, group: ИКБО-02-23, full_name: Романов Роман, short_name: Роман Романов}
+  - {login: ikbo0223-24, role: student, group: ИКБО-02-23, full_name: Тихонова Варвара, short_name: Варвара Тихонова}
+  # --- ИКБО-04-24 (25)
+  - {login: ikbo0424-01, role: student, group: ИКБО-04-24, full_name: Петрова Валерия, short_name: Валерия Петрова}
+  - {login: ikbo0424-02, role: student, group: ИКБО-04-24, full_name: Петрова Ольга, short_name: Ольга Петрова}
+  - {login: ikbo0424-03, role: student, group: ИКБО-04-24, full_name: Баранов Иван, short_name: Иван Баранов}
+  - {login: ikbo0424-04, role: student, group: ИКБО-04-24, full_name: Титова Ольга, short_name: Ольга Титова}
+  - {login: ikbo0424-05, role: student, group: ИКБО-04-24, full_name: Осипова Светлана, short_name: Светлана Осипова}
+  - {login: ikbo0424-06, role: student, group: ИКБО-04-24, full_name: Ефимов Даниил, short_name: Даниил Ефимов}
+  - {login: ikbo0424-07, role: student, group: ИКБО-04-24, full_name: Романова Варвара, short_name: Варвара Романова}
+  - {login: ikbo0424-08, role: student, group: ИКБО-04-24, full_name: Соколова Таисия, short_name: Таисия Соколова}
+  - {login: ikbo0424-09, role: student, group: ИКБО-04-24, full_name: Фомин Константин, short_name: Константин Фомин}
+  - {login: ikbo0424-10, role: student, group: ИКБО-04-24, full_name: Ильина Дарина, short_name: Дарина Ильина}
+  - {login: ikbo0424-11, role: student, group: ИКБО-04-24, full_name: Григорьева Жанна, short_name: Жанна Григорьева}
+  - {login: ikbo0424-12, role: student, group: ИКБО-04-24, full_name: Лаптева Таисия, short_name: Таисия Лаптева}
+  - {login: ikbo0424-13, role: student, group: ИКБО-04-24, full_name: Широков Роман, short_name: Роман Широков}
+  - {login: ikbo0424-14, role: student, group: ИКБО-04-24, full_name: Широкова Яна, short_name: Яна Широкова}
+  - {login: ikbo0424-15, role: student, group: ИКБО-04-24, full_name: Соколова Алина, short_name: Алина Соколова}
+  - {login: ikbo0424-16, role: student, group: ИКБО-04-24, full_name: Захарова Варвара, short_name: Варвара Захарова}
+  - {login: ikbo0424-17, role: student, group: ИКБО-04-24, full_name: Тихонова Ольга, short_name: Ольга Тихонова}
+  - {login: ikbo0424-18, role: student, group: ИКБО-04-24, full_name: Захаров Евгений, short_name: Евгений Захаров}
+  - {login: ikbo0424-19, role: student, group: ИКБО-04-24, full_name: Ефимов Лев, short_name: Лев Ефимов}
+  - {login: ikbo0424-20, role: student, group: ИКБО-04-24, full_name: Миронова Яна, short_name: Яна Миронова}
+  - {login: ikbo0424-21, role: student, group: ИКБО-04-24, full_name: Жукова Надежда, short_name: Надежда Жукова}
+  - {login: ikbo0424-22, role: student, group: ИКБО-04-24, full_name: Миронова Жанна, short_name: Жанна Миронова}
+  - {login: ikbo0424-23, role: student, group: ИКБО-04-24, full_name: Шарова Варвара, short_name: Варвара Шарова}
+  - {login: ikbo0424-24, role: student, group: ИКБО-04-24, full_name: Назарова Кира, short_name: Кира Назарова}
+  - {login: ikbo0424-25, role: student, group: ИКБО-04-24, full_name: Харитонов Глеб, short_name: Глеб Харитонов}
+  # --- УЭБО-01-23 (22)
+  - {login: uebo0123-01, role: student, group: УЭБО-01-23, full_name: Шарова Надежда, short_name: Надежда Шарова}
+  - {login: uebo0123-02, role: student, group: УЭБО-01-23, full_name: Романов Тимофей, short_name: Тимофей Романов}
+  - {login: uebo0123-03, role: student, group: УЭБО-01-23, full_name: Егоров Фёдор, short_name: Фёдор Егоров}
+  - {login: uebo0123-04, role: student, group: УЭБО-01-23, full_name: Дмитриева Варвара, short_name: Варвара Дмитриева}
+  - {login: uebo0123-05, role: student, group: УЭБО-01-23, full_name: Ильин Фёдор, short_name: Фёдор Ильин}
+  - {login: uebo0123-06, role: student, group: УЭБО-01-23, full_name: Сергеев Ярослав, short_name: Ярослав Сергеев}
+  - {login: uebo0123-07, role: student, group: УЭБО-01-23, full_name: Широков Иван, short_name: Иван Широков}
+  - {login: uebo0123-08, role: student, group: УЭБО-01-23, full_name: Панова Ксения, short_name: Ксения Панова}
+  - {login: uebo0123-09, role: student, group: УЭБО-01-23, full_name: Фёдоров Олег, short_name: Олег Фёдоров}
+  - {login: uebo0123-10, role: student, group: УЭБО-01-23, full_name: Данилова Ульяна, short_name: Ульяна Данилова}
+  - {login: uebo0123-11, role: student, group: УЭБО-01-23, full_name: Захаров Владимир, short_name: Владимир Захаров}
+  - {login: uebo0123-12, role: student, group: УЭБО-01-23, full_name: Цветков Матвей, short_name: Матвей Цветков}
+  - {login: uebo0123-13, role: student, group: УЭБО-01-23, full_name: Дмитриева Валерия, short_name: Валерия Дмитриева}
+  - {login: uebo0123-14, role: student, group: УЭБО-01-23, full_name: Петров Богдан, short_name: Богдан Петров}
+  - {login: uebo0123-15, role: student, group: УЭБО-01-23, full_name: Цветков Константин, short_name: Константин Цветков}
+  - {login: uebo0123-16, role: student, group: УЭБО-01-23, full_name: Тихонова Ксения, short_name: Ксения Тихонова}
+  - {login: uebo0123-17, role: student, group: УЭБО-01-23, full_name: Панов Тимофей, short_name: Тимофей Панов}
+  - {login: uebo0123-18, role: student, group: УЭБО-01-23, full_name: Титов Фёдор, short_name: Фёдор Титов}
+  - {login: uebo0123-19, role: student, group: УЭБО-01-23, full_name: Воронов Глеб, short_name: Глеб Воронов}
+  - {login: uebo0123-20, role: student, group: УЭБО-01-23, full_name: Гаврилов Сергей, short_name: Сергей Гаврилов}
+  - {login: uebo0123-21, role: student, group: УЭБО-01-23, full_name: Ефимова Валерия, short_name: Валерия Ефимова}
+  - {login: uebo0123-22, role: student, group: УЭБО-01-23, full_name: Жуков Михаил, short_name: Михаил Жуков}
+
+teaching_load:
+  - {teacher: teacher, discipline: Веб-разработка, groups: [ИКБО-01-23, ИКБО-02-23, ИКБО-04-24]}
+  - {teacher: teacher, discipline: Базы данных, groups: [УЭБО-01-23]}
+  - {teacher: teacher_db, discipline: Базы данных, groups: [ИКБО-01-23]}
+  - {teacher: teacher_os, discipline: Операционные системы, groups: [ИКБО-01-23]}
+
+memory_rules:
+  - {teacher: teacher, discipline: Веб-разработка, text: "Требую тесты с покрытием не ниже 70 %."}
+  - {teacher: teacher, discipline: Веб-разработка, text: "Проект должен запускаться командой docker compose up."}
+  - {teacher: teacher, discipline: Веб-разработка, text: "В README нужна инструкция запуска и описание архитектуры."}

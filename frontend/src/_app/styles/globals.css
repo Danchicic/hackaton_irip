@@ -1,0 +1,140 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Дизайн-токены SkillProof (docs/design/README.md, разметка docs/design/screens/*.html).
+ * Тёмной темы в макете нет. Новые цвета добавляйте только сюда.
+ */
+:root {
+  /* базовые поверхности и текст */
+  --background: #f5f6f8; /* фон страницы */
+  --foreground: #14171f; /* основной текст */
+  --card: #ffffff;
+  --card-foreground: #14171f;
+  --popover: #ffffff;
+  --popover-foreground: #14171f;
+
+  /* акцент */
+  --primary: #2b50d8;
+  --primary-hover: #1e3ba8;
+  --primary-soft: #eef2fe; /* фон акцента: аватар, выбранная карточка, бейдж «Идёт приём» */
+  --primary-foreground: #ffffff;
+
+  /* нейтральные */
+  --secondary: #f5f6f8;
+  --secondary-foreground: #14171f;
+  --muted: #f5f6f8;
+  --muted-foreground: #5a6172; /* вторичный текст */
+  --accent: #f5f6f8; /* фон наведения пунктов меню */
+  --accent-foreground: #14171f;
+
+  /* границы */
+  --border: #e4e7ec; /* карточки, шапка, заголовок таблицы */
+  --border-subtle: #eef0f3; /* разделители строк */
+  --input: #c9ced8; /* поля, вторичные кнопки */
+  --ring: #2b50d8;
+  --track: #e9ebf0; /* трек прогресс-бара */
+
+  /* статусы: текст / фон */
+  --info: #2b50d8;
+  --info-soft: #eef2fe;
+  --warning: #9a4a05;
+  --warning-soft: #fdf1e3;
+  --warning-strong: #c2660a; /* полоса прогресса «Ждут оценки» */
+  --success: #17703f;
+  --success-soft: #e8f5ee;
+  --danger: #b3261e;
+  --danger-soft: #fcecea;
+  --danger-strong: #8c1d18; /* текст в плашке ошибки */
+  --danger-border: #e9a9a3;
+  --info-border: #afc0f5; /* рамка выполняющегося этапа пайплайна (С5) */
+  --destructive: #b3261e;
+
+  /* тёмный блок лога */
+  --code: #14171f;
+  --code-foreground: #e6e8ec;
+  --code-error: #ffb4ab;
+
+  --radius: 10px; /* поля и кнопки; карточки — rounded-xl (14px) */
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-heading: var(--font-inter), system-ui, sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-track: var(--track);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-strong: var(--warning-strong);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-strong: var(--danger-strong);
+  --color-danger-border: var(--danger-border);
+  --color-info-border: var(--info-border);
+  --color-destructive: var(--destructive);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-error: var(--code-error);
+
+  --radius-sm: 6px;
+  --radius-md: 8px; /* пункты меню */
+  --radius-lg: var(--radius); /* 10px: поля, кнопки */
+  --radius-xl: 14px; /* карточки, таблицы */
+  --radius-2xl: 16px; /* карточка входа, модальные окна */
+  --radius-3xl: 20px;
+  --radius-4xl: 999px;
+
+  --shadow-menu: 0 12px 32px rgba(20, 23, 31, 0.14);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  a {
+    @apply text-primary;
+  }
+  a:hover {
+    @apply text-primary-hover;
+  }
+  input,
+  select,
+  button,
+  textarea {
+    font-family: inherit;
+  }
+}

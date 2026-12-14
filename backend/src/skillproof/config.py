@@ -1,0 +1,91 @@
+from enum import StrEnum
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Environment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class LogFormat(StrEnum):
+    CONSOLE = "console"
+    JSON = "json"
+
+
+class AgentClientKind(StrEnum):
+    FAKE = "fake"
+    HTTP = "http"
+
+
+class SandboxProviderSetting(StrEnum):
+    LOCAL_DOCKER = "local_docker"
+    VM = "vm"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    env: Environment = Environment.DEVELOPMENT
+    app_timezone: str = "Europe/Moscow"
+    log_format: LogFormat = LogFormat.CONSOLE
+    log_level: str = "INFO"
+
+    database_url: str = "postgresql+asyncpg://skillproof:skillproof@localhost:55432/skillproof"
+    redis_url: str = "redis://localhost:56379/0"
+
+    s3_endpoint: str = "http://localhost:59000"
+    s3_public_endpoint: str = "http://localhost:59000"
+    s3_access_key: str = "skillproof"
+    s3_secret_key: str = "skillproof-secret"
+    s3_region: str = "us-east-1"
+    s3_bucket_methodology: str = "methodology"
+    s3_bucket_submissions: str = "submissions"
+    s3_bucket_logs: str = "logs"
+
+    jwt_secret: str = "change-me-dev-secret-at-least-32-bytes!!"
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_s: int = 15 * 60
+    refresh_token_ttl_days: int = 30
+    cookie_secure: bool = True
+
+    agent_client: AgentClientKind = AgentClientKind.FAKE
+    agents_url: str = "http://localhost:8100"
+    agents_service_token: str = "dev-agents-token"
+    agents_timeout_s: float = 30.0
+    agent_inspect_timeout_s: float = 5.0
+    agent_poll_interval_s: int = 15
+    fake_agent_delay_s: float = 0.3
+    fake_review_duration_s: float = 5.0
+
+    sandbox_provider: SandboxProviderSetting = SandboxProviderSetting.LOCAL_DOCKER
+    sandbox_image: str = "docker:27-dind"
+    sandbox_cpus: float = 2.0
+    sandbox_memory_mb: int = 4096
+    sandbox_disk_mb: int = 10240
+    sandbox_ttl_s: int = 4 * 3600
+    sandbox_token_ttl_s: int = 6 * 3600
+    sandbox_chat_token_ttl_s: int = 3600
+    sandbox_gateway_url: str = "http://localhost:8000/internal/sandboxes"
+    sandbox_workdir: str = "/workspace/repo"
+
+    pipeline_concurrency: int = 2
+    clone_timeout_s: int = 120
+    build_timeout_s: int = 600
+    up_timeout_s: int = 180
+    max_repo_archive_mb: int = 50
+    max_upload_mb: int = 20
+
+    similarity_moderate: float = Field(default=0.3, ge=0, le=1)
+    similarity_high: float = Field(default=0.5, ge=0, le=1)
+
+    github_check_enabled: bool = True
+    individual_questions_batch: int = 3
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

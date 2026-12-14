@@ -1,0 +1,23 @@
+# Только исходники и lock-файл: локальные артефакты, секреты и тесты в образ не попадают.
+node_modules
+.next
+out
+coverage
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Dockerfile
+.dockerignore
+**/*.test.ts
+**/*.test.tsx
+jest.config.ts
+jest.setup.ts
+src/shared/lib/test
+CLAUDE.md
+AGENTS.md
+README.md
+.playwright-mcp
+playwright-report
+test-results

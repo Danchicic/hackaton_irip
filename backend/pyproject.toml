@@ -1,0 +1,96 @@
+[project]
+name = "skillproof"
+version = "0.1.0"
+description = "SkillProof backend API"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic",
+    "pydantic-settings",
+    "sqlalchemy[asyncio]",
+    "asyncpg",
+    "alembic",
+    "pyjwt",
+    "argon2-cffi",
+    "taskiq",
+    "taskiq-redis",
+    "redis",
+    "aioboto3",
+    "httpx",
+    "dishka",
+    "structlog",
+    "typer",
+    "pyyaml",
+    "python-multipart",
+]
+
+[project.scripts]
+skillproof = "skillproof.presentation.cli.main:app"
+
+[dependency-groups]
+dev = [
+    "ruff",
+    "mypy",
+    "pytest",
+    "pytest-asyncio",
+    "types-pyyaml",
+    "types-aioboto3[s3]",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/skillproof"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "SIM", "RUF", "T20", "PT", "BLE", "LOG", "TID"]
+ignore = [
+    "S101",    # assert is used for invariants and in tests
+    "S105",    # constant names like TOKEN are not passwords
+    "S106",
+    "S311",    # random is used only for synthetic demo data
+    "S603",    # subprocess with argument lists (docker CLI)
+    "S607",
+    "RUF001",  # Cyrillic text is intentional
+    "RUF002",
+    "RUF003",
+    "B008",    # FastAPI/typer defaults
+    "ASYNC109", # explicit timeouts are part of the sandbox and agent contracts
+]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"logging.getLogger".msg = "Use structlog.get_logger() (backend/CLAUDE.md, section 10)"
+
+[tool.ruff.lint.per-file-ignores]
+"src/skillproof/infrastructure/logging.py" = ["TID251"]
+"tests/**" = ["S", "PT011"]
+"migrations/**" = ["E501"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+mypy_path = "src"
+files = ["src", "tests"]
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["taskiq_redis.*", "aioboto3.*", "argon2.*", "asyncpg.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = ["docker: needs a local Docker daemon"]
+addopts = "-q -m \"not docker\""

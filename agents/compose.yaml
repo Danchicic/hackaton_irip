@@ -1,0 +1,92 @@
+# Self-contained dev stack of the agents service. The coordinator can move these services
+# into the root docker-compose.yml as is: backend is expected at http://api:8000.
+name: skillproof-agents
+
+x-agents-env: &agents-env
+  APP_ENV: dev
+  LOG_FORMAT: ${LOG_FORMAT:-console}
+  DATABASE_URL: postgresql+psycopg://agents:agents@agents-postgres:5432/agents
+  QDRANT_URL: http://qdrant:6333
+  AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:-dev-agents-token}
+  LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+  EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-256}
+  SANDBOX_CLIENT: ${SANDBOX_CLIENT:-gateway}
+  BACKEND_URL: ${BACKEND_URL:-http://api:8000}
+
+services:
+  agents-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agents
+      POSTGRES_PASSWORD: agents
+      POSTGRES_DB: agents
+    ports:
+      - "55433:5432"
+    volumes:
+      - agents-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agents -d agents"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    ports:
+      - "56333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf \"GET /readyz HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q 200 <&3'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  agents-migrate:
+    build: .
+    image: skillproof-agents:dev
+    command: ["alembic", "upgrade", "head"]
+    environment: *agents-env
+    depends_on:
+      agents-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  agents:
+    build: .
+    image: skillproof-agents:dev
+    command: ["uvicorn", "skillproof_agents.main:app", "--factory", "--host", "0.0.0.0", "--port", "8100", "--no-access-log"]
+    environment: *agents-env
+    ports:
+      - "8100:8100"
+    depends_on:
+      agents-migrate:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  agents-worker:
+    build: .
+    image: skillproof-agents:dev
+    command: ["python", "-m", "skillproof_agents.presentation.worker.main"]
+    environment: *agents-env
+    depends_on:
+      agents-migrate:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  agents-postgres-data:
+  qdrant-data:

@@ -1,0 +1,106 @@
+<!-- 2 · Новая работа — основное · 1440×940 · источник: docs/design/mockup.html -->
+<!DOCTYPE html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<title>Новая работа — основное</title>
+<script src="b8774bed-8560-42ee-b8dc-a42e4f346df5"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style></style>
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2B50D8}a:hover{color:#1E3BA8}
+input,select,button,textarea{font-family:inherit}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #14171F; font-size: 14px; line-height: 1.5">
+<header style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px 32px; padding: 14px 40px; background: #FFFFFF; border-bottom: 1px solid #E4E7EC">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #14171F; font-weight: 700; font-size: 16px"><svg aria-hidden="true" width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="#2B50D8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l8-3 8 3-8 3-8-3z"></path><path d="M8 9.5V14c0 1.5 2 3 4 3s4-1.5 4-3V9.5"></path></svg>Кафедра</a>
+
+<div style="margin-left: auto; display: flex; align-items: center; gap: 10px; color: #5A6172"><span>Анна Сергеевна</span><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #EEF2FE; color: #2B50D8; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px">АС</span></div>
+</header>
+<main style="max-width: 760px; margin: 0 auto; padding: 40px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+<div>
+<p style="margin: 0 0 8px; font-size: 15px; color: #5A6172"><a href="Main.dc.html" style="color: #5A6172; text-decoration: none">Работы</a> / Новая работа</p>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Новая работа</h1>
+</div>
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 28px">
+<li style="display: flex; align-items: center; gap: 8px; font-weight: 600"><span style="width: 24px; height: 24px; border-radius: 50%; background: #2B50D8; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px">1</span>Основное</li>
+<li style="display: flex; align-items: center; gap: 8px; color: #5A6172"><span style="width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 1px solid #C9CED8; display: flex; align-items: center; justify-content: center; font-size: 12px">2</span>Требования</li>
+<li style="display: flex; align-items: center; gap: 8px; color: #5A6172"><span style="width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 1px solid #C9CED8; display: flex; align-items: center; justify-content: center; font-size: 12px">3</span>Вопросы</li>
+<li style="display: flex; align-items: center; gap: 8px; color: #5A6172"><span style="width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 1px solid #C9CED8; display: flex; align-items: center; justify-content: center; font-size: 12px">4</span>Проверка</li>
+</ol>
+<div style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="w-name" style="font-size: 13px; font-weight: 500">Название</label>
+<input id="w-name" type="text" value="Лабораторная №3 · REST API сервиса заметок" sc-camel-on-change="{{ noop }}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F; background: #FFFFFF">
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="w-course" style="font-size: 13px; font-weight: 500">Дисциплина</label>
+<sc-raw-select id="w-course" style="height: 44px; box-sizing: border-box; padding: 0 10px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F; background: #FFFFFF"><option>Веб-разработка</option><option>Базы данных</option></sc-raw-select>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="w-group" style="font-size: 13px; font-weight: 500">Группа</label>
+<sc-raw-select id="w-group" style="height: 44px; box-sizing: border-box; padding: 0 10px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F; background: #FFFFFF"><option>ИКБО-01-23</option><option>УЭБО-01-23</option></sc-raw-select>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="w-deadline" style="font-size: 13px; font-weight: 500">Дедлайн</label>
+<input id="w-deadline" type="text" value="18.12.2026" sc-camel-on-change="{{ noop }}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F; background: #FFFFFF">
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; font-weight: 500">Формат сдачи</span>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px">
+<button type="button" aria-pressed="{{ gitPressed }}" sc-camel-on-click="{{ pickGit }}" style="text-align: left; padding: 16px; border-radius: 12px; cursor: pointer; font-size: 14px; color: #14171F; border: {{ gitBorder }}; background: {{ gitBg }}">
+<span style="display: block; font-weight: 600">Ссылка на GitHub</span>
+<span style="display: block; margin-top: 4px; font-size: 13px; color: #5A6172">Агент разворачивает репозиторий на виртуальной машине</span>
+</button>
+<button type="button" aria-pressed="{{ docPressed }}" sc-camel-on-click="{{ pickDoc }}" style="text-align: left; padding: 16px; border-radius: 12px; cursor: pointer; font-size: 14px; color: #14171F; border: {{ docBorder }}; background: {{ docBg }}">
+<span style="display: block; font-weight: 600">Файл</span>
+<span style="display: block; margin-top: 4px; font-size: 13px; color: #5A6172">Студент загружает работу одним файлом — агент работает с его содержимым</span>
+</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; font-weight: 500">Методичка</span>
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid #E4E7EC; border-radius: 12px">
+<svg aria-hidden="true" width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="#5A6172" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"></path><path d="M14 3v5h5"></path></svg>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 500">lab3_metodichka.pdf</div><div style="font-size: 12px; color: #5A6172">14 страниц · загружено</div></div>
+<button type="button" style="height: 44px; padding: 0 12px; border: 0; background: transparent; color: #2B50D8; font-size: 14px; font-weight: 500; cursor: pointer">Заменить</button>
+</div>
+<span style="font-size: 12px; color: #5A6172">По методичке ИИ предложит требования и вопросы на следующих шагах.</span>
+</div>
+</div>
+<div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px">
+<a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 10px; border: 1px solid #C9CED8; background: #FFFFFF; color: #14171F; font-weight: 600; text-decoration: none">Отмена</a>
+<a href="Upload2.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 10px; background: #2B50D8; color: #FFFFFF; font-weight: 600; text-decoration: none">Далее</a>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:940}}">
+class Component extends DCLogic {
+renderVals() {
+const git = (this.state && this.state.format) !== 'doc';
+const on = '2px solid #2B50D8';
+const off = '1px solid #C9CED8';
+return {
+noop: () => {},
+gitPressed: git ? 'true' : 'false',
+docPressed: git ? 'false' : 'true',
+gitBorder: git ? on : off,
+docBorder: git ? off : on,
+gitBg: git ? '#EEF2FE' : '#FFFFFF',
+docBg: git ? '#FFFFFF' : '#EEF2FE',
+pickGit: () => this.setState({ format: 'git' }),
+pickDoc: () => this.setState({ format: 'doc' })
+};
+}
+}
+</script>
+
+
+</body></html>

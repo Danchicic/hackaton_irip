@@ -1,0 +1,281 @@
+<!-- 1 · Главная — работы · 1440×820 · источник: docs/design/mockup.html -->
+<!DOCTYPE html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<title>Главная — работы</title>
+<script src="094e8d64-6348-4ed5-b17e-5d511f3ed0f7"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style></style>
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2B50D8}a:hover{color:#1E3BA8}
+input,button{font-family:inherit}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 820px; font-family: Inter, system-ui, sans-serif; color: #14171F; font-size: 14px; line-height: 1.5">
+<header style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px 32px; padding: 14px 40px; background: #FFFFFF; border-bottom: 1px solid #E4E7EC">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #14171F; font-weight: 700; font-size: 16px"><svg aria-hidden="true" width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="#2B50D8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l8-3 8 3-8 3-8-3z"></path><path d="M8 9.5V14c0 1.5 2 3 4 3s4-1.5 4-3V9.5"></path></svg>Кафедра</a>
+
+<div style="margin-left: auto; display: flex; align-items: center; gap: 10px; color: #5A6172"><span>Анна Сергеевна</span><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #EEF2FE; color: #2B50D8; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px">АС</span></div>
+</header>
+<main style="max-width: 1360px; margin: 0 auto; padding: 48px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px">
+<div>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Работы</h1>
+<p style="margin: 6px 0 0; color: #5A6172">Осенний семестр · 4 работы</p>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px">
+<a href="Upload1.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 10px; background: #2B50D8; color: #FFFFFF; font-weight: 600; text-decoration: none"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Загрузить работу</a>
+<div style="display: flex; align-items: center; gap: 10px; flex: 1 1 340px; max-width: 480px; min-width: 0">
+<div style="position: relative; flex: 1; min-width: 0">
+<label for="search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Поиск по работам</label>
+<svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="#5A6172" stroke-width="2" stroke-linecap="round" style="position: absolute; left: 14px; top: 13px"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4 4"></path></svg>
+<input id="search" type="search" value="{{ q }}" sc-camel-on-change="{{ onSearch }}" placeholder="Поиск по названию, группе или дисциплине" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 14px 0 42px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F; background: #FFFFFF">
+</div>
+<button type="button" aria-label="{{ filterLabel }}" aria-expanded="{{ panelExpanded }}" sc-camel-on-click="{{ openPanel }}" style="position: relative; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #C9CED8; border-radius: 10px; background: #FFFFFF; color: #14171F; cursor: pointer; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"></path><circle cx="16" cy="7" r="2.5"></circle><circle cx="8" cy="17" r="2.5"></circle></svg>
+<sc-if value="{{ hasFilters }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 999px; background: #2B50D8; color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center">{{ filterCount }}</span></sc-if>
+</button>
+</div>
+</div>
+<sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+<div style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; overflow-x: auto">
+<sc-raw-table class="t" style="width: 100%; min-width: 1000px; font-size: 14px">
+<sc-raw-thead>
+<sc-raw-tr>
+<sc-raw-th scope="col" aria-sort="{{ hName.sort }}" style="width: 26%; text-align: left; padding: 0 24px; font-size: 12px; font-weight: 500; color: #5A6172; border-bottom: 1px solid #E4E7EC"><button type="button" sc-camel-on-click="{{ hName.click }}" style="display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 500; cursor: pointer; color: {{ hName.color }}">Работа<svg aria-hidden="true" width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ hName.d }}"></path></svg></button></sc-raw-th>
+<sc-raw-th scope="col" aria-sort="{{ hGroup.sort }}" style="width: 12%; text-align: left; padding: 0 16px; font-size: 12px; font-weight: 500; color: #5A6172; border-bottom: 1px solid #E4E7EC"><button type="button" sc-camel-on-click="{{ hGroup.click }}" style="display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 500; cursor: pointer; color: {{ hGroup.color }}">Группа<svg aria-hidden="true" width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ hGroup.d }}"></path></svg></button></sc-raw-th>
+<sc-raw-th scope="col" aria-sort="{{ hCourse.sort }}" style="width: 14%; text-align: left; padding: 0 16px; font-size: 12px; font-weight: 500; color: #5A6172; border-bottom: 1px solid #E4E7EC"><button type="button" sc-camel-on-click="{{ hCourse.click }}" style="display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 500; cursor: pointer; color: {{ hCourse.color }}">Дисциплина<svg aria-hidden="true" width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ hCourse.d }}"></path></svg></button></sc-raw-th>
+<sc-raw-th scope="col" aria-sort="{{ hCreated.sort }}" style="width: 12%; text-align: left; padding: 0 16px; font-size: 12px; font-weight: 500; color: #5A6172; border-bottom: 1px solid #E4E7EC"><button type="button" sc-camel-on-click="{{ hCreated.click }}" style="display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 500; cursor: pointer; color: {{ hCreated.color }}">Дата создания<svg aria-hidden="true" width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ hCreated.d }}"></path></svg></button></sc-raw-th>
+<sc-raw-th scope="col" aria-sort="{{ hDeadline.sort }}" style="width: 11%; text-align: left; padding: 0 16px; font-size: 12px; font-weight: 500; color: #5A6172; border-bottom: 1px solid #E4E7EC"><button type="button" sc-camel-on-click="{{ hDeadline.click }}" style="display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 500; cursor: pointer; color: {{ hDeadline.color }}">Дедлайн<svg aria-hidden="true" width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ hDeadline.d }}"></path></svg></button></sc-raw-th>
+<sc-raw-th scope="col" aria-sort="{{ hDone.sort }}" style="width: 8%; text-align: left; padding: 0 16px; font-size: 12px; font-weight: 500; color: #5A6172; border-bottom: 1px solid #E4E7EC"><button type="button" sc-camel-on-click="{{ hDone.click }}" style="display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 500; cursor: pointer; color: {{ hDone.color }}">Сдано<svg aria-hidden="true" width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ hDone.d }}"></path></svg></button></sc-raw-th>
+<sc-raw-th scope="col" aria-sort="{{ hStatus.sort }}" style="width: 12%; text-align: left; padding: 0 16px; font-size: 12px; font-weight: 500; color: #5A6172; border-bottom: 1px solid #E4E7EC"><button type="button" sc-camel-on-click="{{ hStatus.click }}" style="display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 500; cursor: pointer; color: {{ hStatus.color }}">Статус<svg aria-hidden="true" width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ hStatus.d }}"></path></svg></button></sc-raw-th>
+<sc-raw-th scope="col" style="width: 5%; padding: 0 16px 0 0; border-bottom: 1px solid #E4E7EC"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Действия</span></sc-raw-th>
+</sc-raw-tr>
+</sc-raw-thead>
+<sc-raw-tbody>
+<sc-for list="{{ rows }}" as="row" hint-placeholder-count="2">
+<sc-raw-tr>
+<sc-raw-th scope="row" style="text-align: left; padding: 18px 24px; font-weight: 600; border-bottom: 1px solid #EEF0F3"><a href="Work.dc.html" style="color: #14171F; text-decoration: none">{{ row.name }}</a></sc-raw-th>
+<sc-raw-td style="padding: 18px 16px; color: #5A6172; border-bottom: 1px solid #EEF0F3">{{ row.group }}</sc-raw-td>
+<sc-raw-td style="padding: 18px 16px; color: #5A6172; border-bottom: 1px solid #EEF0F3">{{ row.course }}</sc-raw-td>
+<sc-raw-td style="padding: 18px 16px; color: #5A6172; border-bottom: 1px solid #EEF0F3">{{ row.created }}</sc-raw-td>
+<sc-raw-td style="padding: 18px 16px; color: #5A6172; border-bottom: 1px solid #EEF0F3">{{ row.deadline }}</sc-raw-td>
+<sc-raw-td style="padding: 18px 16px; border-bottom: 1px solid #EEF0F3">{{ row.done }}</sc-raw-td>
+<sc-raw-td style="padding: 18px 16px; border-bottom: 1px solid #EEF0F3"><span style="display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{ row.sBg }}; color: {{ row.sColor }}">{{ row.status }}</span></sc-raw-td>
+<sc-raw-td style="padding: 0 16px 0 0; text-align: right; border-bottom: 1px solid #EEF0F3">
+<div style="position: relative; display: inline-block">
+<button type="button" aria-label="{{ row.menuLabel }}" aria-haspopup="menu" aria-expanded="{{ row.menuExpanded }}" sc-camel-on-click="{{ row.toggleMenu }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; cursor: pointer; color: #14171F; display: flex; align-items: center; justify-content: center; background: {{ row.menuBtnBg }}"><svg aria-hidden="true" width="20" height="20" sc-camel-view-box="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+<sc-if value="{{ row.menuOpen }}" hint-placeholder-val="{{ false }}">
+<div role="menu" style="position: absolute; right: 0; z-index: 2; width: 180px; box-sizing: border-box; padding: 6px; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; box-shadow: 0 12px 32px rgba(20, 23, 31, 0.14); display: flex; flex-direction: column; text-align: left; top: {{ row.menuTop }}; bottom: {{ row.menuBottom }}">
+<a role="menuitem" href="WorkEdit.dc.html" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #14171F; font-weight: 500; text-decoration: none"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"></path><path d="M13.5 6.5l4 4"></path></svg>Изменить</a>
+<button type="button" role="menuitem" sc-camel-on-click="{{ row.remove }}" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #B3261E; font-size: 14px; font-weight: 500; cursor: pointer; text-align: left"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"></path></svg>Удалить</button>
+</div>
+</sc-if>
+</div>
+</sc-raw-td>
+</sc-raw-tr>
+</sc-for>
+</sc-raw-tbody>
+</sc-raw-table>
+</div>
+</sc-if>
+<sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+<div style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 40px 24px; text-align: center">
+<div style="font-size: 16px; font-weight: 600">Ничего не найдено</div>
+<div style="margin-top: 4px; color: #5A6172">Попробуйте другое название, группу или дисциплину.</div>
+</div>
+</sc-if>
+</main>
+<sc-if value="{{ panelOpen }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-label="Закрыть фильтры" sc-camel-on-click="{{ closePanel }}" style="position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: rgba(20, 23, 31, 0.32); cursor: default"></button>
+<aside role="dialog" aria-label="Фильтры" style="position: absolute; top: 0; right: 0; bottom: 0; width: 360px; max-width: 100%; box-sizing: border-box; background: #FFFFFF; border-left: 1px solid #E4E7EC; box-shadow: -12px 0 32px rgba(20, 23, 31, 0.08); display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 24px; border-bottom: 1px solid #EEF0F3">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Фильтры</h2>
+<button type="button" aria-label="Закрыть" sc-camel-on-click="{{ closePanel }}" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #5A6172; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<div style="flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="f-status" style="font-size: 12px; font-weight: 600; color: #5A6172; text-transform: uppercase; letter-spacing: 0.04em">Статус</label>
+<sc-raw-select id="f-status" value="{{ statusVal }}" sc-camel-on-change="{{ setStatus }}" style="height: 44px; box-sizing: border-box; padding: 0 10px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F; background: #FFFFFF"><option value="">Все</option><option value="Идёт приём">Идёт приём</option><option value="На проверке">На проверке</option><option value="Проверено">Проверено</option></sc-raw-select>
+</div>
+<fieldset style="margin: 0; padding: 0; border: 0">
+<legend style="padding: 0; font-size: 12px; font-weight: 600; color: #5A6172; text-transform: uppercase; letter-spacing: 0.04em">Учебная группа</legend>
+<sc-for list="{{ treeRows }}" as="n" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 4px; min-height: 44px; padding-left: {{ n.pad }}">
+<sc-if value="{{ n.hasKids }}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{ n.exLabel }}" aria-expanded="{{ n.expanded }}" sc-camel-on-click="{{ n.toggleEx }}" style="flex: none; width: 32px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #5A6172; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ n.chevron }}"></path></svg></button></sc-if>
+<sc-if value="{{ n.leaf }}" hint-placeholder-val="{{ false }}"><span style="flex: none; width: 32px"></span></sc-if>
+<label style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer"><input type="checkbox" checked="{{ n.on }}" sc-camel-on-change="{{ n.toggle }}" style="flex: none; width: 18px; height: 18px; margin: 0; accent-color: #2B50D8"><span>{{ n.label }}</span></label>
+<span style="flex: none; font-size: 12px; color: #5A6172">{{ n.note }}</span>
+</div>
+</sc-for>
+</fieldset>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="f-course" style="font-size: 12px; font-weight: 600; color: #5A6172; text-transform: uppercase; letter-spacing: 0.04em">Дисциплина</label>
+<sc-raw-select id="f-course" value="{{ courseVal }}" sc-camel-on-change="{{ setCourse }}" style="height: 44px; box-sizing: border-box; padding: 0 10px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F; background: #FFFFFF"><option value="">Все</option><option value="Веб-разработка">Веб-разработка</option><option value="Базы данных">Базы данных</option></sc-raw-select>
+</div>
+</div>
+<div style="display: flex; gap: 12px; padding: 16px 24px; border-top: 1px solid #EEF0F3">
+<button type="button" sc-camel-on-click="{{ resetFilters }}" style="flex: 1; height: 44px; border: 1px solid #C9CED8; border-radius: 10px; background: #FFFFFF; color: #14171F; font-size: 14px; font-weight: 600; cursor: pointer">Сбросить</button>
+<button type="button" sc-camel-on-click="{{ closePanel }}" style="flex: 1; height: 44px; border: 0; border-radius: 10px; background: #2B50D8; color: #FFFFFF; font-size: 14px; font-weight: 600; cursor: pointer">{{ applyLabel }}</button>
+</div>
+</aside>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:820}}">
+class Component extends DCLogic {
+renderVals() {
+const INIT = { panel: false, fs: {}, ex: { 'ИИТ': true } };
+const s = this.state || {};
+const q = s.q || '';
+const fs = s.fs || INIT.fs;
+const ex = s.ex || INIT.ex;
+const panel = s.panel === undefined ? INIT.panel : s.panel;
+const sortKey = s.sortKey || null;
+const sortDir = s.sortDir || 'asc';
+const open = { status: 'Идёт приём', sOrd: 1, sBg: '#EEF2FE', sColor: '#2B50D8' };
+const review = { status: 'На проверке', sOrd: 2, sBg: '#FDF1E3', sColor: '#9A4A05' };
+const done = { status: 'Проверено', sOrd: 3, sBg: '#E8F5EE', sColor: '#17703F' };
+const works = [
+Object.assign({ name: 'Лабораторная №3 · REST API сервиса заметок', group: 'ИКБО-01-23', course: 'Веб-разработка', deadline: '18 декабря', dl: 1218, created: '1 декабря', cr: 1201, done: '18 из 24', share: 18 / 24 }, open),
+Object.assign({ name: 'Лабораторная №2 · Вёрстка и адаптивность', group: 'ИКБО-01-23', course: 'Веб-разработка', deadline: '27 ноября', dl: 1127, created: '10 ноября', cr: 1110, done: '24 из 24', share: 1 }, review),
+Object.assign({ name: 'Лабораторная №1 · Git и рабочее окружение', group: 'ИКБО-01-23', course: 'Веб-разработка', deadline: '30 октября', dl: 1030, created: '12 октября', cr: 1012, done: '24 из 24', share: 1 }, done),
+Object.assign({ name: 'Курсовой проект · Этап 1', group: 'УЭБО-01-23', course: 'Базы данных', deadline: '22 декабря', dl: 1222, created: '3 декабря', cr: 1203, done: '5 из 22', share: 5 / 22 }, open)
+];
+const dims = [
+{ key: 'status', title: 'Статус', values: ['Идёт приём', 'На проверке', 'Проверено'] },
+{ key: 'course', title: 'Дисциплина', values: ['Веб-разработка', 'Базы данных'] }
+];
+const picked = (dim) => (fs['one:' + dim.key] ? [fs['one:' + dim.key]] : []);
+const setOne = (key) => (e) => this.setState({ fs: Object.assign({}, fs, { ['one:' + key]: e.target.value }) });
+const needle = q.trim().toLowerCase();
+const removed = s.removed || {};
+let found = works.filter((w) => !removed[w.name]).filter((w) => (w.name + ' ' + w.group + ' ' + w.course).toLowerCase().indexOf(needle) !== -1);
+dims.forEach((dim) => {
+const sel = picked(dim);
+if (sel.length) found = found.filter((w) => sel.indexOf(w[dim.key]) !== -1);
+});
+const tree = [
+{ label: 'ИИТ', courses: [{ label: '3 курс', groups: ['ИКБО-04-24'] }, { label: '4 курс', groups: ['ИКБО-01-23', 'ИКБО-02-23'] }] },
+{ label: 'ИКБ', courses: [{ label: '4 курс', groups: ['УЭБО-01-23'] }] }
+];
+const isSel = (g) => !!fs['group:' + g];
+const allGroups = [];
+tree.forEach((inst) => inst.courses.forEach((c) => c.groups.forEach((g) => allGroups.push(g))));
+const selGroups = allGroups.filter(isSel);
+if (selGroups.length) found = found.filter((w) => selGroups.indexOf(w.group) !== -1);
+const treeRows = [];
+const addNode = (id, label, level, groups, hasKids) => {
+const n = groups.filter(isSel).length;
+const all = n === groups.length;
+const opened = !!ex[id];
+treeRows.push({
+label: label,
+pad: (level * 24) + 'px',
+hasKids: hasKids,
+leaf: !hasKids,
+chevron: opened ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6',
+exLabel: (opened ? 'Свернуть: ' : 'Развернуть: ') + label,
+expanded: opened ? 'true' : 'false',
+toggleEx: () => this.setState({ ex: Object.assign({}, ex, { [id]: !opened }) }),
+on: all,
+note: n > 0 && !all ? 'выбрано ' + n + ' из ' + groups.length : '',
+toggle: () => {
+const next = Object.assign({}, fs);
+groups.forEach((g) => { next['group:' + g] = !all; });
+this.setState({ fs: next });
+}
+});
+return opened;
+};
+tree.forEach((inst) => {
+const instGroups = [];
+inst.courses.forEach((c) => c.groups.forEach((g) => instGroups.push(g)));
+if (!addNode(inst.label, inst.label, 0, instGroups, true)) return;
+inst.courses.forEach((c) => {
+const cid = inst.label + '/' + c.label;
+if (!addNode(cid, c.label, 1, c.groups, true)) return;
+c.groups.forEach((g) => addNode(cid + '/' + g, g, 2, [g], false));
+});
+});
+const filterCount = dims.reduce((n, dim) => n + picked(dim).length, 0) + selGroups.length;
+const valueOf = { name: (w) => w.name, group: (w) => w.group, course: (w) => w.course, created: (w) => w.cr, deadline: (w) => w.dl, done: (w) => w.share, status: (w) => w.sOrd };
+if (sortKey) {
+const get = valueOf[sortKey];
+const sign = sortDir === 'desc' ? -1 : 1;
+found = found.slice().sort((a, b) => {
+const x = get(a), y = get(b);
+if (typeof x === 'string') return sign * x.localeCompare(y, 'ru');
+return sign * (x - y);
+});
+}
+const head = (key) => {
+const active = sortKey === key;
+const desc = active && sortDir === 'desc';
+return {
+sort: active ? (desc ? 'descending' : 'ascending') : 'none',
+color: active ? '#14171F' : '#5A6172',
+d: active ? (desc ? 'M12 5v14M6 13l6 6 6-6' : 'M12 19V5M6 11l6-6 6 6') : 'M8 9l4-4 4 4M8 15l4 4 4-4',
+click: () => this.setState({ sortKey: key, sortDir: active && !desc ? 'desc' : 'asc' })
+};
+};
+const plural = (n) => {
+const a = n % 10, b = n % 100;
+if (a === 1 && b !== 11) return n + ' работа';
+if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return n + ' работы';
+return n + ' работ';
+};
+return {
+q: q,
+onSearch: (e) => this.setState({ q: e.target.value }),
+rows: found.map((w, i) => {
+const open = s.menu === w.name;
+const up = i > 0;
+return Object.assign({}, w, {
+menuOpen: open,
+menuExpanded: open ? 'true' : 'false',
+menuLabel: 'Действия: ' + w.name,
+menuBtnBg: open ? '#EEF0F3' : 'transparent',
+menuTop: up ? 'auto' : '48px',
+menuBottom: up ? '48px' : 'auto',
+toggleMenu: () => this.setState({ menu: open ? null : w.name }),
+remove: () => this.setState({ menu: null, removed: Object.assign({}, removed, { [w.name]: true }) })
+});
+}),
+hasRows: found.length > 0,
+empty: found.length === 0,
+hName: head('name'),
+hGroup: head('group'),
+hCourse: head('course'),
+hCreated: head('created'),
+hDeadline: head('deadline'),
+hDone: head('done'),
+hStatus: head('status'),
+panelOpen: panel,
+panelExpanded: panel ? 'true' : 'false',
+openPanel: () => this.setState({ panel: true }),
+closePanel: () => this.setState({ panel: false }),
+resetFilters: () => this.setState({ fs: {} }),
+statusVal: fs['one:status'] || '',
+setStatus: setOne('status'),
+courseVal: fs['one:course'] || '',
+setCourse: setOne('course'),
+treeRows: treeRows,
+hasFilters: filterCount > 0,
+filterCount: filterCount,
+filterLabel: filterCount > 0 ? 'Фильтры, выбрано: ' + filterCount : 'Фильтры',
+applyLabel: 'Показать: ' + plural(found.length)
+};
+}
+}
+</script>
+
+
+</body></html>

@@ -1,0 +1,32 @@
+event: run_started
+data: {"run_id": "8846c8c7-ec63-414c-b1bb-71c750332bf4"}
+id: 0
+
+event: step
+data: {"run_id": "8846c8c7-ec63-414c-b1bb-71c750332bf4", "node": "respond", "tool": null, "status": "started", "summary": "Подготовка ответа"}
+id: 1
+
+event: step
+data: {"run_id": "8846c8c7-ec63-414c-b1bb-71c750332bf4", "node": "validate", "tool": null, "status": "finished", "summary": "Черновик прошёл проверку структуры"}
+id: 2
+
+event: draft
+data: {"run_id": "8846c8c7-ec63-414c-b1bb-71c750332bf4", "kind": "assignment", "requirement_ops": [], "questions": [{"kind": "closed", "text": "Вопрос 1. Какое утверждение соответствует требованиям задания?", "options": ["Есть README", "Требование «Есть README» необязательно для сдачи", "Достаточно описать требование в README без реализации"], "correct_option": "Есть README", "reference_answer": "Верно: «Есть README» — обязательное требование задания.", "requirement_ids": []}, {"kind": "closed", "text": "Вопрос 2. Какое утверждение соответствует требованиям задания?", "options": ["Есть тесты", "Требование «Есть тесты» необязательно для сдачи", "Достаточно описать требование в README без реализации"], "correct_option": "Есть тесты", "reference_answer": "Верно: «Есть тесты» — обязательное требование задания.", "requirement_ids": []}], "conflicts": []}
+id: 3
+
+event: message_delta
+data: {"run_id": "8846c8c7-ec63-414c-b1bb-71c750332bf4", "text": "Подготовил 2 закрытых вопросов "}
+id: 4
+
+event: message_delta
+data: {"run_id": "8846c8c7-ec63-414c-b1bb-71c750332bf4", "text": "по текущим требованиям."}
+id: 5
+
+event: message_completed
+data: {"run_id": "8846c8c7-ec63-414c-b1bb-71c750332bf4", "message_id": "de5bfaa0-c9ec-4ddd-98cf-ad0a460571e7", "text": "Подготовил 2 закрытых вопросов по текущим требованиям.", "evidence": []}
+id: 6
+
+event: run_finished
+data: {"run_id": "8846c8c7-ec63-414c-b1bb-71c750332bf4", "status": "completed", "partial_reason": null}
+id: 7
+

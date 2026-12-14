@@ -1,0 +1,176 @@
+<!-- С5 · Студент — работа сдана, вопросы · 1440×1700 · источник: docs/design/mockup.html -->
+<!DOCTYPE html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<title>Студент — работа сдана</title>
+<script src="7d78acc9-74ef-4ae0-b560-b7b0353386dd"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style></style>
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2B50D8}a:hover{color:#1E3BA8}
+input,select,button,textarea{font-family:inherit}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #14171F; font-size: 14px; line-height: 1.5">
+<header style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px 32px; padding: 14px 40px; background: #FFFFFF; border-bottom: 1px solid #E4E7EC">
+<a href="StHome.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #14171F; font-weight: 700; font-size: 16px"><svg aria-hidden="true" width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="#2B50D8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l8-3 8 3-8 3-8-3z"></path><path d="M8 9.5V14c0 1.5 2 3 4 3s4-1.5 4-3V9.5"></path></svg>Кафедра</a>
+
+<div style="margin-left: auto; display: flex; align-items: center; gap: 10px; color: #5A6172"><span>Дмитрий Алексеев · ИКБО-01-23</span><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #EEF2FE; color: #2B50D8; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px">ДА</span></div>
+</header>
+<main style="max-width: 1200px; margin: 0 auto; padding: 40px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+<div>
+<p style="margin: 0 0 8px; font-size: 15px; color: #5A6172"><a href="StHome.dc.html" style="color: #5A6172; text-decoration: none">Предметы</a> / <a href="StSubject.dc.html" style="color: #5A6172; text-decoration: none">Веб-разработка</a> / Лабораторная №3</p>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px">
+<h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Лабораторная №3 · REST API сервиса заметок</h1>
+<span style="font-family: Inter, system-ui, sans-serif; line-height: 1.5; display: inline-block; padding: 3px 10px; border-radius: 999px; background: #FDF1E3; color: #9A4A05; font-size: 12px; font-weight: 600">Не сдано</span>
+</div>
+<p style="margin: 6px 0 0; color: #5A6172">Сдано 12 декабря в 14:40 · дедлайн 18 декабря</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px">
+<div style="flex: 1 1 280px; min-width: 0">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Сборка и развёртывание на ВМ</h2>
+<p style="margin: 4px 0 0; font-size: 13px; font-weight: 500; color: {{ pipeColor }}">{{ pipeSummary }}</p>
+</div>
+<sc-if value="{{ canRerun }}" hint-placeholder-val="{{ true }}"><button type="button" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #C9CED8; background: #FFFFFF; color: #14171F; font-weight: 600; font-size: 14px; cursor: pointer"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg>Запустить заново</button></sc-if>
+</div>
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{ stages }}" as="st" hint-placeholder-count="3">
+<li>
+<button type="button" aria-expanded="{{ st.expanded }}" sc-camel-on-click="{{ st.toggle }}" style="display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; text-align: left; font-size: 14px; cursor: pointer; color: {{ st.text }}; border: {{ st.border }}; background: {{ st.bg }}">
+<svg aria-hidden="true" width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="{{ st.color }}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="{{ st.icon }}"></path></svg>
+<span style="flex: 1; min-width: 0; font-weight: 500">{{ st.name }}</span>
+<span style="flex: none; font-size: 13px; color: #5A6172">{{ st.meta }}</span>
+<svg aria-hidden="true" width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="#5A6172" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="{{ st.chevron }}"></path></svg>
+</button>
+<sc-if value="{{ st.open }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 6px; padding: 12px 14px; border-radius: 10px; background: #14171F; overflow-x: auto">
+<pre style="margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.6; color: #E6E8EC; white-space: pre-wrap">{{ st.log }}</pre>
+<sc-if value="{{ st.failed }}" hint-placeholder-val="{{ false }}"><pre style="margin: 6px 0 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.6; color: #FFB4AB; font-weight: 600; white-space: pre-wrap">{{ st.error }}</pre></sc-if>
+</div>
+</sc-if>
+</li>
+</sc-for>
+</ol>
+<sc-if value="{{ isFailed }}" hint-placeholder-val="{{ true }}"><p style="margin: 0; padding: 12px 16px; border-radius: 10px; background: #FCECEA; color: #8C1D18">Решение не развернулось, поэтому работа пока не ушла на проверку. Исправьте ошибку в репозитории и запустите сборку заново.</p></sc-if>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Моя работа</h2>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px 10px 10px 16px; border: 1px solid #E4E7EC; border-radius: 12px"><svg aria-hidden="true" width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="#5A6172" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"></path><path d="M14 3v5h5"></path></svg><div style="flex: 1 1 160px; min-width: 0"><div style="font-weight: 500">github.com/d-alekseev/notes-api</div><div style="font-size: 12px; color: #5A6172">Репозиторий · архив 2,4 МБ</div></div><button type="button" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #C9CED8; background: #FFFFFF; color: #14171F; font-weight: 600; text-decoration: none; cursor: pointer; font-size: 14px"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>Скачать</button></div>
+<a href="StUpload.dc.html" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #C9CED8; background: #FFFFFF; color: #14171F; font-weight: 600; text-decoration: none; align-self: flex-start"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"></path></svg>Загрузить заново</a>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 8px 24px 12px">
+<div role="tablist" aria-label="Вопросы от преподавателя" style="display: flex; flex-wrap: wrap; gap: 0 28px; border-bottom: 1px solid #EEF0F3">
+<button type="button" role="tab" aria-selected="{{ tabAll.selected }}" sc-camel-on-click="{{ tabAll.pick }}" style="height: 48px; padding: 0; border: 0; background: transparent; font-size: 15px; font-weight: 600; cursor: pointer; color: {{ tabAll.color }}; border-bottom: {{ tabAll.line }}">Общие вопросы</button>
+<button type="button" role="tab" aria-selected="{{ tabOwn.selected }}" sc-camel-on-click="{{ tabOwn.pick }}" style="height: 48px; padding: 0; border: 0; background: transparent; font-size: 15px; font-weight: 600; cursor: pointer; color: {{ tabOwn.color }}; border-bottom: {{ tabOwn.line }}">Вопросы по моей работе</button>
+</div>
+<sc-if value="{{ showAll }}" hint-placeholder-val="{{ true }}">
+<div role="tabpanel" style="padding-top: 12px">
+<p style="margin: 0; font-size: 13px; color: #5A6172">Открытый пул вопросов к этой работе для всей группы.</p>
+<ol style="list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column">
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">1</span><div><div>Почему для обновления заметки выбран PUT, а не PATCH?</div></div></li>
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">2</span><div><div>Как устроены миграции и что произойдёт при откате последней?</div></div></li>
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">3</span><div><div>Какие сценарии покрыты тестами, а какие — нет и почему?</div></div></li>
+<li style="display: flex; gap: 12px; padding: 10px 0"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">4</span><div><div>Что изменится в архитектуре, если добавить авторизацию?</div></div></li>
+</ol>
+</div>
+</sc-if>
+<sc-if value="{{ showOwn }}" hint-placeholder-val="{{ false }}">
+<div role="tabpanel" style="padding-top: 12px">
+<p style="margin: 0; font-size: 13px; color: #5A6172">Преподаватель открыл вам вопросы, составленные по вашей работе.</p>
+<ol style="list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column">
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">1</span><div><div>Почему в services/notes.py обновление заметки не покрыто ни одним тестом и какие проверки вы бы добавили первыми?</div></div></li>
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">2</span><div><div>Вы ответили, что идемпотентен POST. Чем тогда отличается повторный POST от повторного PUT в вашем сервисе?</div></div></li>
+<li style="display: flex; gap: 12px; padding: 10px 0"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">3</span><div><div>Что вернёт ваш API, если запросить заметку с несуществующим идентификатором, и где это обрабатывается в коде?</div></div></li>
+</ol>
+</div>
+</sc-if>
+</section>
+</div>
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 20px 24px 24px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Оценка</h2>
+<div style="margin-top: 8px; font-size: 24px; font-weight: 700">Ещё не выставлена</div>
+<p style="margin: 4px 0 0; font-size: 13px; color: #5A6172">Оценка и комментарий преподавателя появятся здесь после проверки.</p>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Задание</h2>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px 10px 10px 16px; border: 1px solid #E4E7EC; border-radius: 12px"><svg aria-hidden="true" width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="#5A6172" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"></path><path d="M14 3v5h5"></path></svg><div style="flex: 1 1 160px; min-width: 0"><div style="font-weight: 500">lab3_metodichka.pdf</div><div style="font-size: 12px; color: #5A6172">Методичка · 14 страниц</div></div><button type="button" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #C9CED8; background: #FFFFFF; color: #14171F; font-weight: 600; text-decoration: none; cursor: pointer; font-size: 14px"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>Скачать</button></div>
+<a href="StWork.dc.html" style="font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start">Открыть задание и требования</a>
+</section>
+</div>
+</div>
+<div style="display: flex">
+<a href="StSubject.dc.html" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #C9CED8; background: #FFFFFF; color: #14171F; font-weight: 600; text-decoration: none; padding: 0 16px 0 12px"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>Назад</a>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;pipeline&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;failed&quot;,&quot;success&quot;,&quot;running&quot;],&quot;default&quot;:&quot;failed&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1700}}">
+class Component extends DCLogic {
+renderVals() {
+const mode = this.props.pipeline ?? 'failed';
+const stt = this.state || {};
+const defs = [
+{ id: 'clone', name: 'Клонирование репозитория', time: '4 с', log: '$ git clone https://github.com/d-alekseev/notes-api\nCloning into \'notes-api\'...\nHEAD is now at 3f2a9c1 add delete endpoint' },
+{ id: 'build', name: 'Сборка образа', time: '1 мин 12 с', log: '$ docker compose build\n[+] Building 71.8s (12/12) FINISHED' },
+{ id: 'up', name: 'Запуск сервисов на ВМ', time: '18 с', log: '$ docker compose up -d\nContainer notes-db   Healthy\nContainer notes-api  Started', failLog: '$ docker compose up -d\nContainer notes-db   Healthy\nContainer notes-api  Starting\nnotes-api  | File "/app/config.py", line 7, in <module>\nnotes-api  |     DATABASE_URL = os.environ["DATABASE_URL"]', error: 'notes-api  | KeyError: \'DATABASE_URL\'\nContainer notes-api exited with code 1' }
+];
+const failAt = 2, runAt = 1;
+const stateOf = (i) => {
+if (mode === 'success') return 'ok';
+if (mode === 'failed') return i < failAt ? 'ok' : i === failAt ? 'fail' : 'skip';
+return i < runAt ? 'ok' : i === runAt ? 'run' : 'wait';
+};
+const look = {
+ok: { color: '#17703F', icon: 'M5 12.5l4.5 4.5L19 7.5', word: '', text: '#14171F', border: '1px solid #E4E7EC', bg: '#FFFFFF' },
+fail: { color: '#B3261E', icon: 'M6 6l12 12M18 6L6 18', word: 'Упал · ', text: '#14171F', border: '1px solid #E9A9A3', bg: '#FCECEA' },
+skip: { color: '#5A6172', icon: 'M6 12h12', word: 'Пропущен', text: '#5A6172', border: '1px solid #E4E7EC', bg: '#F5F6F8' },
+run: { color: '#2B50D8', icon: 'M12 4a8 8 0 1 0 8 8', word: 'Выполняется…', text: '#14171F', border: '1px solid #AFC0F5', bg: '#EEF2FE' },
+wait: { color: '#5A6172', icon: 'M12 7v5l3 2', word: 'Ожидает', text: '#5A6172', border: '1px solid #E4E7EC', bg: '#F5F6F8' }
+};
+const defaultOpen = mode === 'failed' ? defs[failAt].id : null;
+const openId = stt.stage === undefined ? defaultOpen : stt.stage;
+const stages = defs.map((d, i) => {
+const st = stateOf(i);
+const lk = look[st];
+const hasLog = st === 'ok' || st === 'fail' || st === 'run';
+const open = hasLog && openId === d.id;
+return {
+name: d.name,
+meta: st === 'ok' ? d.time : st === 'fail' ? lk.word + d.time : lk.word,
+log: st === 'fail' ? d.failLog : st === 'run' ? d.log.split('\n')[0] : d.log,
+error: d.error || '',
+failed: st === 'fail',
+open: open,
+expanded: open ? 'true' : 'false',
+color: lk.color, icon: lk.icon, text: lk.text, border: lk.border, bg: lk.bg,
+chevron: open ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6',
+toggle: () => this.setState({ stage: open ? null : d.id })
+};
+});
+const pipe = {
+failed: { summary: 'Не развёрнуто: упал этап «Запуск сервисов на ВМ» · пройдено 2 из 3', color: '#B3261E', chip: ['Не развёрнуто', '#FCECEA', '#B3261E'] },
+success: { summary: 'Решение развёрнуто на ВМ · 3 из 3 этапов · 1 мин 34 с', color: '#17703F', chip: ['На проверке', '#EEF2FE', '#2B50D8'] },
+running: { summary: 'Идёт сборка · этап 2 из 3', color: '#2B50D8', chip: ['Разворачивается', '#EEF2FE', '#2B50D8'] }
+}[mode];
+const own = stt.tab === 'own';
+const mk = (on, key) => ({
+selected: on ? 'true' : 'false',
+color: on ? '#14171F' : '#5A6172',
+line: on ? '2px solid #2B50D8' : '2px solid transparent',
+pick: () => this.setState({ tab: key })
+});
+return { stages: stages, pipeSummary: pipe.summary, pipeColor: pipe.color, chipText: pipe.chip[0], chipBg: pipe.chip[1], chipColor: pipe.chip[2], isFailed: mode === 'failed', canRerun: mode !== 'running', tabAll: mk(!own, 'all'), tabOwn: mk(own, 'own'), showAll: !own, showOwn: own };
+}
+}
+</script>
+
+
+</body></html>

@@ -1,0 +1,189 @@
+<!-- 7 · Работа студента — отчёт, чат, оценка · 1440×1800 · источник: docs/design/mockup.html -->
+<!DOCTYPE html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<title>Работа студента — отчёт, чат, оценка</title>
+<script src="b73497ab-88a8-42d3-8adb-54968b074099"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style></style>
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2B50D8}a:hover{color:#1E3BA8}
+input,select,button,textarea{font-family:inherit}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #14171F; font-size: 14px; line-height: 1.5">
+<header style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px 32px; padding: 14px 40px; background: #FFFFFF; border-bottom: 1px solid #E4E7EC">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #14171F; font-weight: 700; font-size: 16px"><svg aria-hidden="true" width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="#2B50D8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l8-3 8 3-8 3-8-3z"></path><path d="M8 9.5V14c0 1.5 2 3 4 3s4-1.5 4-3V9.5"></path></svg>Кафедра</a>
+
+<div style="margin-left: auto; display: flex; align-items: center; gap: 10px; color: #5A6172"><span>Анна Сергеевна</span><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #EEF2FE; color: #2B50D8; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px">АС</span></div>
+</header>
+<main style="max-width: 1200px; margin: 0 auto; padding: 40px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+<div>
+<p style="margin: 0 0 8px; font-size: 15px; color: #5A6172"><a href="Main.dc.html" style="color: #5A6172; text-decoration: none">Работы</a> / <a href="Work.dc.html" style="color: #5A6172; text-decoration: none">Лабораторная №3</a> / Алексеев Дмитрий</p>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Алексеев Дмитрий</h1>
+<p style="margin: 6px 0 0; color: #5A6172">Сдано 9 декабря в 21:14 · <sc-if value="{{ isGit }}" hint-placeholder-val="{{ true }}"><a href="#" style="text-decoration: none; font-weight: 500">github.com/d-alekseev/notes-api</a></sc-if><sc-if value="{{ isDoc }}" hint-placeholder-val="{{ false }}"><a href="#" style="text-decoration: none; font-weight: 500">otchet_lab3.pdf</a></sc-if></p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px">
+<div style="background: #FFFFFF; border: 2px solid #1A7F4B; border-radius: 14px; padding: 15px 19px"><dt style="font-size: 13px; color: #5A6172">Дубликат</dt><dd style="margin: 2px 0 0; font-size: 28px; font-weight: 700">12 %</dd><dd style="margin: 2px 0 0; font-size: 12px; color: #17703F; font-weight: 500">Низкий</dd></div>
+<div style="background: #FFFFFF; border: 2px solid #C2660A; border-radius: 14px; padding: 15px 19px"><dt style="font-size: 13px; color: #5A6172">Вероятность ИИ-генерации</dt><dd style="margin: 2px 0 0; font-size: 28px; font-weight: 700">34 %</dd><dd style="margin: 2px 0 0; font-size: 12px; color: #9A4A05; font-weight: 500">Умеренная</dd></div>
+<div style="background: #FFFFFF; border: 2px solid #C0362C; border-radius: 14px; padding: 15px 19px"><dt style="font-size: 13px; color: #5A6172">Требования</dt><dd style="margin: 2px 0 0; font-size: 28px; font-weight: 700">5 <span style="font-size: 14px; font-weight: 400; color: #5A6172">из 6</span></dd><dd style="margin: 2px 0 0; font-size: 12px; color: #B3261E; font-weight: 500">Одно не пройдено</dd></div>
+</dl>
+<section style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 20px 24px 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Прохождение требований</h2>
+
+<ul style="list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column">
+<li style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><svg role="img" aria-label="Пройдено" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="#17703F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>В репозитории есть README с инструкцией запуска</span></li>
+<li style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><svg role="img" aria-label="Пройдено" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="#17703F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Реализованы CRUD-эндпоинты для сущности «Заметка»</span></li>
+<li style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><svg role="img" aria-label="Пройдено" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="#17703F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Данные хранятся в PostgreSQL, миграции оформлены</span></li>
+<li style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><svg role="img" aria-label="Не пройдено" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="#B3261E" stroke-width="2.4" stroke-linecap="round" style="flex: none; margin-top: 2px"><path d="M6 6l12 12M18 6L6 18"></path></svg><span><span style="font-weight: 600">Покрытие тестами не ниже 70 %</span><span style="display: block; font-size: 13px; color: #B3261E">Не пройдено · фактическое покрытие 58 %</span></span></li>
+<li style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F3"><svg role="img" aria-label="Пройдено" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="#17703F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Проект запускается командой docker compose up</span></li>
+<li style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0"><svg role="img" aria-label="Пройдено" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="#17703F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>В README описаны архитектура и принятые решения</span></li>
+</ul>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 8px 24px 24px">
+<div role="tablist" aria-label="Вопросы" style="display: flex; flex-wrap: wrap; gap: 0 28px; border-bottom: 1px solid #EEF0F3">
+<button type="button" role="tab" aria-selected="{{ tabPre.selected }}" sc-camel-on-click="{{ tabPre.pick }}" style="height: 48px; padding: 0; border: 0; background: transparent; font-size: 15px; font-weight: 600; cursor: pointer; color: {{ tabPre.color }}; border-bottom: {{ tabPre.line }}">Предварительные вопросы и ответы</button>
+<button type="button" role="tab" aria-selected="{{ tabOwn.selected }}" sc-camel-on-click="{{ tabOwn.pick }}" style="height: 48px; padding: 0; border: 0; background: transparent; font-size: 15px; font-weight: 600; cursor: pointer; color: {{ tabOwn.color }}; border-bottom: {{ tabOwn.line }}">Вопросы по работе студента</button>
+</div>
+<sc-if value="{{ showPre }}" hint-placeholder-val="{{ true }}">
+<div role="tabpanel" style="padding-top: 8px">
+
+<div style="margin-top: 8px; display: flex; flex-direction: column; gap: 16px">
+<div>
+<div style="font-weight: 600">Почему для обновления заметки выбран PUT, а не PATCH?</div>
+<p style="margin: 6px 0 0; padding: 10px 14px; border-radius: 10px; background: #F5F6F8">Клиент всегда отправляет заметку целиком, поэтому PUT проще: запрос идемпотентен и не нужно разбирать частичные изменения.</p>
+</div>
+<div>
+<div style="font-weight: 600">Какие сценарии покрыты тестами, а какие — нет и почему?</div>
+<p style="margin: 6px 0 0; padding: 10px 14px; border-radius: 10px; background: #F5F6F8">Покрыл создание, чтение и удаление. На обновление и ошибки валидации тестов нет — не успел до дедлайна.</p>
+</div>
+</div>
+
+<div style="margin-top: 8px; display: flex; flex-direction: column; gap: 12px">
+
+
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ showOwn }}" hint-placeholder-val="{{ false }}">
+<div role="tabpanel" style="padding-top: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px">
+<div style="flex: 1 1 260px; min-width: 0">
+<p style="margin: 0; font-size: 13px; color: #5A6172">{{ ownHint }}</p>
+</div>
+<button type="button" aria-pressed="{{ ownPressed }}" sc-camel-on-click="{{ toggleOwn }}" style="display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; border: {{ ownBorder }}; background: {{ ownBg }}; color: {{ ownColor }}"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="3"></circle><path d="{{ ownSlash }}"></path></svg>{{ ownButton }}</button>
+</div>
+<ol style="list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column">
+<li style="display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EEF0F3"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">1</span><div><div>Почему в services/notes.py обновление заметки не покрыто ни одним тестом и какие проверки вы бы добавили первыми?</div><div style="margin-top: 2px; font-size: 12px; color: #5A6172">Основание: покрытие 58 % при пороге 70 %</div></div></li>
+<li style="display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EEF0F3"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">2</span><div><div>Вы ответили, что идемпотентен POST. Чем тогда отличается повторный POST от повторного PUT в вашем сервисе?</div><div style="margin-top: 2px; font-size: 12px; color: #5A6172">Основание: неверный ответ на закрытый вопрос</div></div></li>
+<li style="display: flex; gap: 12px; padding: 12px 0"><span style="color: #5A6172; font-size: 13px; width: 16px; flex: none">3</span><div><div>Что вернёт ваш API, если запросить заметку с несуществующим идентификатором, и где это обрабатывается в коде?</div><div style="margin-top: 2px; font-size: 12px; color: #5A6172">Основание: обработка ошибок в routes/notes.py</div></div></li>
+</ol>
+<button type="button" style="margin-top: 12px; height: 44px; padding: 0 14px; border: 1px dashed #C9CED8; border-radius: 10px; background: #FFFFFF; color: #2B50D8; font-size: 14px; font-weight: 500; cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L15 9"></path><path d="M13.5 7.5l3 3"></path><path d="M18 3v4M16 5h4"></path><path d="M8 3v2M7 4h2"></path><path d="M20 12v2M19 13h2"></path></svg>Сгенерировать ещё</button>
+</div>
+</sc-if>
+</section>
+</div>
+<div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 20px 24px 24px">
+<h2 id="grade-h" style="margin: 0; font-size: 16px; font-weight: 600">Оценка</h2>
+<div role="group" aria-labelledby="grade-h" style="margin-top: 12px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{ grades }}" as="g" hint-placeholder-count="5">
+<button type="button" aria-pressed="{{ g.pressed }}" sc-camel-on-click="{{ g.pick }}" style="height: 48px; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; border: {{ g.border }}; background: {{ g.bg }}; color: {{ g.color }}">{{ g.n }}</button>
+</sc-for>
+</div>
+<label for="grade-note" style="display: block; margin-top: 16px; font-size: 13px; font-weight: 500">Комментарий студенту</label>
+<textarea id="grade-note" rows="3" placeholder="Необязательно" style="display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px 14px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F; resize: vertical"></textarea>
+<button type="button" style="margin-top: 16px; width: 100%; height: 44px; border: 0; border-radius: 10px; background: #2B50D8; color: #FFFFFF; font-size: 14px; font-weight: 600; cursor: pointer">Сохранить оценку</button>
+</section>
+<section aria-label="Чат с агентом" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; display: flex; flex-direction: column">
+<div style="padding: 20px 24px 16px; border-bottom: 1px solid #EEF0F3">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Чат с агентом</h2>
+<sc-if value="{{ isGit }}" hint-placeholder-val="{{ true }}"><p style="margin: 6px 0 0; font-size: 13px; color: #5A6172; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #17703F; flex: none"></span>Виртуальная машина запущена · репозиторий развёрнут</p></sc-if>
+<sc-if value="{{ isDoc }}" hint-placeholder-val="{{ false }}"><p style="margin: 6px 0 0; font-size: 13px; color: #5A6172">Агент отвечает по документу otchet_lab3.pdf · 11 страниц</p></sc-if>
+</div>
+<sc-if value="{{ isGit }}" hint-placeholder-val="{{ true }}">
+<div style="padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+<div style="align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #2B50D8; color: #FFFFFF">Запусти тесты и покажи покрытие по модулям.</div>
+<div style="align-self: flex-start; max-width: 90%; padding: 10px 14px; border-radius: 14px 14px 14px 4px; background: #F5F6F8">
+<p style="margin: 0">Запустил pytest на ВМ: 14 тестов, все прошли. Общее покрытие — 58 %.</p>
+<p style="margin: 8px 0 0; font-family: ui-monospace, Menlo, monospace; font-size: 12px; white-space: pre-line; color: #14171F">routes/notes.py — 71 %
+services/notes.py — 49 %
+schemas.py — 40 %</p>
+</div>
+<div style="align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #2B50D8; color: #FFFFFF">Что не покрыто в services?</div>
+<div style="align-self: flex-start; max-width: 90%; padding: 10px 14px; border-radius: 14px 14px 14px 4px; background: #F5F6F8">Функция обновления заметки и обработка ошибок валидации — на них нет ни одного теста.</div>
+</div>
+</sc-if>
+<sc-if value="{{ isDoc }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+<div style="align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #2B50D8; color: #FFFFFF">Где в отчёте описана архитектура?</div>
+<div style="align-self: flex-start; max-width: 90%; padding: 10px 14px; border-radius: 14px 14px 14px 4px; background: #F5F6F8">В разделе 2, страницы 3–5: три слоя — маршруты, сервисы, хранилище. Схемы базы данных в отчёте нет.</div>
+<div style="align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #2B50D8; color: #FFFFFF">Как студент объясняет покрытие 58 %?</div>
+<div style="align-self: flex-start; max-width: 90%; padding: 10px 14px; border-radius: 14px 14px 14px 4px; background: #F5F6F8">На странице 9 он пишет, что не успел покрыть обновление заметки и ошибки валидации.</div>
+</div>
+</sc-if>
+<div style="padding: 0 24px 24px; display: flex; gap: 10px">
+<label for="agent-in" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Сообщение агенту</label>
+<input id="agent-in" type="text" placeholder="{{ chatPlaceholder }}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid #C9CED8; border-radius: 10px; font-size: 14px; color: #14171F">
+<button type="button" aria-label="Отправить" style="width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: #2B50D8; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+</div>
+</section>
+</div>
+</div>
+<div style="display: flex">
+<a href="Work.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; border-radius: 10px; border: 1px solid #C9CED8; background: #FFFFFF; color: #14171F; font-weight: 600; text-decoration: none"><svg aria-hidden="true" width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>Назад</a>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;submission&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;github&quot;,&quot;document&quot;],&quot;default&quot;:&quot;github&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1800}}">
+class Component extends DCLogic {
+renderVals() {
+const doc = (this.props.submission ?? 'github') === 'document';
+const picked = (this.state || {}).grade ?? 4;
+const grades = [1, 2, 3, 4, 5].map((n) => ({
+n: n,
+pressed: n === picked ? 'true' : 'false',
+border: n === picked ? '2px solid #2B50D8' : '1px solid #C9CED8',
+bg: n === picked ? '#2B50D8' : '#FFFFFF',
+color: n === picked ? '#FFFFFF' : '#14171F',
+pick: () => this.setState({ grade: n })
+}));
+const shown = !!(this.state || {}).ownShown;
+const ownTab = (this.state || {}).qTab === 'own';
+const mkTab = (on, key) => ({
+selected: on ? 'true' : 'false',
+color: on ? '#14171F' : '#5A6172',
+line: on ? '2px solid #2B50D8' : '2px solid transparent',
+pick: () => this.setState({ qTab: key })
+});
+return {
+tabPre: mkTab(!ownTab, 'pre'),
+tabOwn: mkTab(ownTab, 'own'),
+showPre: !ownTab,
+showOwn: ownTab,
+ownPressed: shown ? 'true' : 'false',
+ownHint: shown ? 'Студент видит эти вопросы и может подготовиться к защите.' : 'Составлены ИИ по этой работе. Сейчас их видите только вы.',
+ownButton: shown ? 'Скрыть от студента' : 'Показать студенту',
+ownSlash: shown ? 'M4 4l16 16' : 'M0 0',
+ownBorder: shown ? '1px solid #C9CED8' : '1px solid #2B50D8',
+ownBg: shown ? '#FFFFFF' : '#2B50D8',
+ownColor: shown ? '#14171F' : '#FFFFFF',
+toggleOwn: () => this.setState({ ownShown: !shown }),
+isGit: !doc,
+isDoc: doc,
+grades: grades,
+chatPlaceholder: doc ? 'Спросите по документу…' : 'Попросите агента проверить код…'
+};
+}
+}
+</script>
+
+
+</body></html>
