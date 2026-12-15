@@ -17,6 +17,7 @@ export type Question = ApiSchema<"Question">;
 export type QuestionKind = ApiSchema<"QuestionKind">;
 export type SubmissionFormat = ApiSchema<"SubmissionFormat">;
 export type LockableField = ApiSchema<"LockableField">;
+export type FeedbackMode = ApiSchema<"FeedbackMode">;
 export type FileInfo = ApiSchema<"FileInfo">;
 export type TeachingLoad = ApiSchema<"TeachingLoad">;
 export type FileLimit = ApiSchema<"FileLimit">;
@@ -65,6 +66,14 @@ export function refreshAfterDraftClosed(queryClient: QueryClient, id: string) {
     queryKey: queryKeys.teacher.assignments(),
     predicate: (q) => !draftKey.every((part, i) => q.queryKey[i] === part),
   });
+}
+
+/** Загрузка стартового кода задания (`POST /api/files`, `kind=template`, ZIP). */
+export function uploadTemplate(file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("kind", "template");
+  return apiPost("/api/files", { body });
 }
 
 /** Загрузка методички (`POST /api/files`, `kind=methodology`). */

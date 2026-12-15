@@ -47,6 +47,7 @@ const assignment = (overrides: Partial<Assignment> = {}): Assignment => ({
     content_type: "application/pdf",
     size_bytes: 1000,
     page_count: 14,
+    sha256: "",
   },
   requirements: [
     { id: "r1", position: 1, text: "В репозитории есть README с инструкцией запуска" },
@@ -89,6 +90,7 @@ const submission = (overrides: Partial<Submission> = {}): Submission => ({
       content_type: "application/zip",
       size_bytes: 2.4 * 1024 * 1024,
       page_count: null,
+      sha256: "",
     },
   },
   pipeline: {
@@ -160,7 +162,7 @@ describe("StudentAssignmentPage", () => {
           submission_format: "file",
           open_pool_visible: false,
           open_questions: [],
-          methodology: { id: "m1", original_name: "pr2.pdf", content_type: "application/pdf", size_bytes: 1, page_count: null },
+          methodology: { id: "m1", original_name: "pr2.pdf", content_type: "application/pdf", size_bytes: 1, page_count: null, sha256: "" },
           can_submit: false,
         }),
       }),
@@ -303,6 +305,7 @@ describe("StudentAssignmentPage", () => {
               content_type: "application/pdf",
               size_bytes: 1.2 * 1024 * 1024,
               page_count: 11,
+              sha256: "",
             },
             archive: null,
           },

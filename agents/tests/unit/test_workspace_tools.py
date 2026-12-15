@@ -186,3 +186,12 @@ async def test_unavailable_sandbox_is_a_tool_failure() -> None:
     h = Harness(sandbox=FakeSandboxClient(unavailable="503 sandbox.not_ready"))
     result = await h.call("sandbox_exec", command="ls")
     assert not result.ok and result.unavailable
+
+
+def test_repo_search_command_is_busybox_compatible() -> None:
+    from skillproof_agents.application.tools.repo import search_command
+
+    cmd = search_command("def register", "app")
+    assert cmd[:2] == ["find", "app"]
+    assert not any(part.startswith("--exclude") or part in ("-r", "-rnIE", "-I") for part in cmd)
+    assert cmd[cmd.index("-e") + 1] == "def register" and cmd[-3:] == ["--", "{}", "+"]

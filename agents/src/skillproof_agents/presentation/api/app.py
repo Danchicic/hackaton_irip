@@ -14,7 +14,7 @@ from skillproof_agents.application.interfaces.uow import UnitOfWorkFactory
 from skillproof_agents.domain.runs import RunError
 from skillproof_agents.presentation.api.errors import install_error_handlers
 from skillproof_agents.presentation.api.middleware import RequestContextMiddleware
-from skillproof_agents.presentation.api.routers import chats, memory, reviews, system
+from skillproof_agents.presentation.api.routers import chats, memory, profile, reviews, system
 
 logger = structlog.get_logger(__name__)
 
@@ -50,6 +50,7 @@ def create_app(container: AsyncContainer) -> FastAPI:
         chats.submission_stream_router,
         reviews.router,
         memory.router,
+        profile.router,
         system.documents_router,
         system.health_router,
     ):

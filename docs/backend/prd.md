@@ -28,9 +28,9 @@
 - доставку событий во фронтенд по WebSocket;
 - вызовы агентного сервиса. Фронтенд к агентному сервису напрямую не обращается.
 
-**Агентный сервис** (см. `docs/agents/prd.md`) генерирует требования и вопросы, проверяет сдачи, ведёт чаты, хранит память преподавателя и разбирает документы (PDF, DOCX, TXT). Бэкенд сам документы не разбирает, а получает число страниц и текст через `/documents/inspect` агентного сервиса.
+**Агентный сервис** (см. `docs/agents/prd.md`) генерирует требования и вопросы, проверяет сдачи, ведёт чаты, хранит правила дисциплин и профиль предпочтений преподавателя и разбирает документы (PDF, DOCX, TXT). Бэкенд сам документы не разбирает, а получает число страниц и текст через `/documents/inspect` агентного сервиса.
 
-**Вне объёма первой версии:** админ-панель (пользователи заводятся скриптом), расчёт вероятности ИИ-генерации (исключён в `docs/agents/architecture.md`), сдача ZIP-архивом, версионирование API, рабочая реализация провайдера ВМ (будет только интерфейс и локальная реализация, см. раздел 7), выбор режима обратной связи и повторное использование требований прошлого задания в интерфейсе (экранов нет, раздел 14).
+**Вне объёма первой версии:** админ-панель (пользователи заводятся скриптом), расчёт вероятности ИИ-генерации (исключён в `docs/agents/architecture.md`), версионирование API, рабочая реализация провайдера ВМ (будет только интерфейс и локальная реализация, см. раздел 7), повторное использование требований прошлого задания в интерфейсе (экрана нет, раздел 14).
 
 ---
 
@@ -170,8 +170,8 @@ dishka с тремя точками входа: FastAPI (`main.py`, `setup_dishk
 | Таблица | Ключевые поля |
 |---|---|
 | `assignments` | `teacher_id`, `discipline_id`, `group_id`, `semester_id`, `published_version_id` (`null`, пока задание ни разу не опубликовано), `draft_version_id`, `deleted_at` |
-| `assignment_versions` | `assignment_id`, `number`, `status` (`draft`/`published`/`superseded`), `title`, `deadline_at`, `submission_format` (`github`/`file`), `methodology_file_id`, `open_pool_visible`, `feedback_mode` (`manual`/`auto`, по умолчанию `manual`), `published_at` |
-| `requirements` | `version_id`, `position`, `text`, `check_hint` («Как проверять»), `sources` (jsonb: методичка, раздел, правило памяти, сообщение чата, ручная правка), `updated_by` (`teacher`/`agent`) |
+| `assignment_versions` | `assignment_id`, `number`, `status` (`draft`/`published`/`superseded`), `title`, `deadline_at`, `submission_format` (`github`/`archive`/`file`; `archive` — ZIP проекта с диска, развёртывается как репозиторий), `methodology_file_id`, `template_file_id` (стартовый код ZIP, `files.kind=template`; исключается при сравнении работ, раздел 8.1), `open_pool_visible`, `feedback_mode` (`manual`/`auto`, по умолчанию `manual`, выбирается на шаге 1 мастера), `published_at` |
+| `requirements` | `version_id`, `position`, `text`, `check_hint` («Как проверять»), `sources` (jsonb, `kind`: `methodology`/`memory`/`chat`/`manual`/`profile`; `profile` — предпочтение из профиля, `ref` = `preference:<id>@<version>`), `updated_by` (`teacher`/`agent`) |
 | `questions` | `version_id`, `kind` (`open`/`closed`), `position`, `text`, `options` (jsonb, для закрытых), `correct_option`, `reference_answer` |
 | `check_scenarios` | `version_id`, `title`, `conditions`, `steps`, `expected`, `evidence_ids` (jsonb), `status` (`draft`/`approved`), `source_chat_id` — черновики сценариев из AssistantAgent (событие `draft` с `kind: "scenario"`), которые утверждает преподаватель |
 | `agent_chats` | `kind` (`assignment_draft`/`submission`), `assignment_version_id` или `attempt_id`, `agent_session_id`. Сами сообщения хранит агентный сервис. Запись создаётся при первом обращении к чату (`GET …/chat/messages`), поэтому `chat_id` известен фронтенду до первого сообщения |
@@ -181,7 +181,9 @@ dishka с тремя точками входа: FastAPI (`main.py`, `setup_dishk
 
 | Таблица | Ключевые поля |
 |---|---|
-| `files` | `bucket`, `object_key`, `original_name`, `content_type`, `size_bytes`, `sha256`, `page_count` (для PDF/DOCX/TXT, `null`, пока не известно), `kind` (`methodology`/`submission`/`submission_archive`/`pipeline_log`), `uploaded_by` |
+| `files` | `bucket`, `object_key`, `original_name`, `content_type`, `size_bytes`, `sha256`, `page_count` (для PDF/DOCX/TXT, `null`, пока не известно), `kind` (`methodology`/`submission`/`submission_archive`/`project_archive`/`template`/`pipeline_log`), `uploaded_by` |
+
+`project_archive` — ZIP проекта, загруженный студентом; `template` — ZIP стартового кода от преподавателя; `submission_archive` — снимок исходников, который создаёт сам бэкенд (`git archive` коммита или нормализованный ZIP, раздел 7.2). `sha256` отдаётся в `FileInfo`.
 
 Файл, не привязанный к заданию или попытке за 24 часа (например, загружен на экране С4 и удалён кнопкой «Удалить» до отправки), удаляет периодическая задача `reap_orphan_files`. Отдельного эндпоинта удаления нет.
 
@@ -190,22 +192,23 @@ dishka с тремя точками входа: FastAPI (`main.py`, `setup_dishk
 | Таблица | Ключевые поля |
 |---|---|
 | `submissions` | `assignment_id`, `student_id` (уникальная пара), `current_attempt_id` |
-| `submission_attempts` | `submission_id`, `number`, `assignment_version_id`, `kind` (`github`/`file`), `repo_url`, `commit_sha` (фиксируется при клонировании), `archive_file_id` (снимок кода `git archive` этого коммита, раздел 7.2), `file_id`, `comment`, `submitted_at`, `status` |
+| `submission_attempts` | `submission_id`, `number`, `assignment_version_id`, `kind` (`github`/`archive`/`file`), `repo_url`, `commit_sha` (фиксируется при клонировании), `archive_file_id` (проверяемый снимок исходников: `git archive` коммита или нормализованный ZIP, раздел 7.2), `file_id` (документ или исходный ZIP `project_archive`), `comment`, `submitted_at`, `status` |
 | `pipeline_runs` | `attempt_id`, `number` («Запустить заново» создаёт новый запуск), `status` (`queued`/`running`/`succeeded`/`failed`), `started_at`, `finished_at` |
 | `pipeline_stages` | `run_id`, `code` (`clone`/`build`/`up`), `position`, `status` (`waiting`/`running`/`ok`/`failed`/`skipped`), `duration_ms`, `log_tail` (последние ~200 строк), `log_file_id` (полный лог в MinIO), `error_excerpt` |
 | `sandboxes` | `attempt_id`, `provider` (`local_docker`/`vm`), `external_ref` (id контейнера или ВМ), `status` (`provisioning`/`ready`/`deployed`/`stopped`/`failed`), `workdir`, `expires_at` |
 
 Статусы попытки и их отображение студенту:
 
-| `submission_attempts.status` | Студент видит |
-|---|---|
-| нет попытки | Не сдано |
-| `deploying` | Разворачивается |
-| `deploy_failed` | Не развёрнуто |
-| `reviewing`, `reviewed` (оценки нет) | На проверке |
-| оценка выставлена | Проверено |
+| `submission_attempts.status` | `StudentWorkStatus` | Студент видит |
+|---|---|---|
+| нет попытки | `not_submitted` | Не сдано |
+| `deploying` | `deploying` | Разворачивается |
+| `deploy_failed` | `deploy_failed` | Не развёрнуто |
+| `reviewing` (оценки нет) | `reviewing` | На проверке |
+| `reviewed` (оценки нет) | `checked` | Автопроверка завершена |
+| оценка выставлена | `graded` | Проверено |
 
-Файловая сдача пропускает пайплайн и сразу переходит в `reviewing`. Сбой ReviewAgent не блокирует выставление оценки.
+Сдача документом пропускает пайплайн и сразу переходит в `reviewing`. GitHub и ZIP (`archive`) — код: проходят пайплайн и получают песочницу. Сбой ReviewAgent не блокирует выставление оценки.
 
 Сроки сдачи (`docs/use_cases.md`, сценарий 1, шаг 6: студент пересдаёт работу, если не договорился об оценке на защите):
 
@@ -219,14 +222,14 @@ dishka с тремя точками входа: FastAPI (`main.py`, `setup_dishk
 
 | Таблица | Ключевые поля |
 |---|---|
-| `similarity_results` | `attempt_id`, `score` (0–1), `matches` (jsonb: с какой попыткой, фрагменты), `excluded_template` |
-| `review_runs` | `attempt_id`, `agent_run_id`, `idempotency_key` (уникальный), `status` (`queued`/`running`/`completed`/`partial`/`failed` — пять состояний из `docs/agents/architecture.md`), `requirements_passed`, `requirements_total`, `report` (jsonb), `teacher_summary`, `partial_reason`, `error` |
+| `similarity_results` | `attempt_id`, `score` (0–1), `matches` (jsonb: `[{attempt_id, score, fragments: [{a: {path, start, end}, b: {path, start, end}, tokens}]}]` — файл и строки в обеих версиях), `excluded_template` |
+| `review_runs` | `attempt_id`, `agent_run_id`, `idempotency_key` (уникальный), `status` (`queued`/`running`/`completed`/`partial`/`failed` — пять состояний из `docs/agents/architecture.md`), `requirements_passed`, `requirements_total`, `report` (jsonb; в нём же `scenarios` — результаты утверждённых сценариев, только преподавателю), `teacher_summary`, `partial_reason`, `error` |
 | `requirement_results` | `review_run_id`, `requirement_id`, `status` (`passed`/`failed`/`not_checked`), `explanation`, `evidence` (jsonb) |
 | `individual_questions` | `attempt_id`, `review_run_id`, `agent_request_id` (для «Сгенерировать ещё»), `text`, `basis`, `reference_answer`, `visible_to_student`, `edited_at` |
 | `student_feedback_items` | `attempt_id`, `review_run_id`, `requirement_id`, `text`, `visible_to_student` (в режиме `auto` ставится при сохранении, в `manual` — преподавателем, как у вопросов), `edited_at` |
 | `grades` | `attempt_id`, `value` (1–5), `comment`, `graded_by`, `graded_at` |
 
-Повторная проверка создаёт новый `review_run` и не удаляет предыдущий отчёт.
+Повторная проверка создаёт новый `review_run` и не удаляет предыдущий отчёт. Замечания прошлых проверок этой попытки, которые преподаватель не правил и не публиковал, при сохранении новой проверки удаляются: на вкладке остаются актуальные замечания, правленые и опубликованные сохраняются.
 
 ### 4.6. Вычисляемый статус работы для преподавателя
 
@@ -277,11 +280,11 @@ Access-токен живёт 15 минут, refresh — 30 дней. «Забы�
 |---|---|---|
 | GET | `/api/teacher/teaching-load` | Дисциплины и группы для выпадающих списков, у группы — `students_count` |
 | GET | `/api/files/limits` | Допустимые типы и максимальный размер по `kind` (раздел 5.6). Фронтенд берёт ограничения отсюда, а не из своих констант |
-| POST | `/api/files` | Загрузка методички (multipart, `kind=methodology`) → `{id, original_name, size_bytes, page_count}` (экран 2: «lab3_metodichka.pdf · 14 страниц · загружено») |
-| POST | `/api/teacher/assignments` | «Далее» на шаге 1: создать задание и черновик версии (`title`, `discipline_id`, `group_id`, `deadline_date`, `submission_format`, `methodology_file_id`) |
+| POST | `/api/files` | Загрузка методички (multipart, `kind=methodology`) → `{id, original_name, size_bytes, sha256, page_count}` (экран 2: «lab3_metodichka.pdf · 14 страниц · загружено»). Стартовый код для формата GitHub или ZIP — `kind=template` (ZIP, проверяется как архив студента, раздел 5.6) |
+| POST | `/api/teacher/assignments` | «Далее» на шаге 1: создать задание и черновик версии (`title`, `discipline_id`, `group_id`, `deadline_date`, `submission_format`, `methodology_file_id`, `template_file_id`, `feedback_mode` — по умолчанию `manual`) |
 | DELETE | `/api/teacher/assignments/{id}` | «Отмена» в мастере: неопубликованное задание удаляется полностью |
-| GET | `/api/teacher/assignments/{id}/draft` | Полный черновик: поля, методичка (`original_name`, `page_count`), группа с `students_count` (экран 5: «ИКБО-01-23 · 24 студента»), требования с источниками, вопросы, сценарии, `chat_id`, `locked_fields` (раздел 5.4) |
-| PATCH | `/api/teacher/assignments/{id}/draft` | Изменение полей шага 1 и `open_pool_visible` (шаг 3) |
+| GET | `/api/teacher/assignments/{id}/draft` | Полный черновик: поля (в том числе `feedback_mode`), методичка (`original_name`, `page_count`), стартовый код `template` (`FileInfo` или `null`), группа с `students_count` (экран 5: «ИКБО-01-23 · 24 студента»), требования с источниками, вопросы, сценарии, `chat_id`, `locked_fields` (раздел 5.4) |
+| PATCH | `/api/teacher/assignments/{id}/draft` | Изменение полей шага 1 (включая `feedback_mode` и `template_file_id`; `null` убирает стартовый код) и `open_pool_visible` (шаг 3). Чужой или не-`template` файл — `422 file.not_found` |
 | PUT | `/api/teacher/assignments/{id}/draft` | Полная замена черновика: поля, требования и вопросы одним запросом. С `publish: true` в той же транзакции публикует версию (кнопка «Сохранить изменения» на экране 6а, раздел 5.4) |
 | DELETE | `/api/teacher/assignments/{id}/draft` | «Отмена» на экране 6а: удалить черновик правки, опубликованная версия не меняется |
 | POST | `/api/teacher/assignments/{id}/draft/requirements` | Добавить требование (`text`, `check_hint`, экран 3а) |
@@ -289,9 +292,9 @@ Access-токен живёт 15 минут, refresh — 30 дней. «Забы�
 | PUT | `/api/teacher/assignments/{id}/draft/requirements/order` | Порядок требований |
 | POST / PATCH / DELETE | `/api/teacher/assignments/{id}/draft/questions[/{qid}]` | То же для вопросов, `kind=open|closed` |
 | GET | `/api/teacher/assignments/{id}/draft/chat/messages` | `{chat_id, items}` — история чата с AssignmentAgent через агентный сервис, формат сообщения из `docs/agents/prd.md`, раздел 8 |
-| POST | `/api/teacher/assignments/{id}/draft/chat/messages` | `text`, `use_methodology`, `use_memory`, `client_message_id` (UUID от фронтенда) → `202 {chat_id, client_message_id}`. Ход работы и ответ идут по WebSocket в канал `chat:{chat_id}`, `run_id` приходит в `run.started` |
+| POST | `/api/teacher/assignments/{id}/draft/chat/messages` | `text`, `use_methodology`, `use_memory` (переключатель «Личностный профиль»: правила дисциплины и предпочтения профиля), `client_message_id` (UUID от фронтенда) → `202 {chat_id, client_message_id}`. Ход работы и ответ идут по WebSocket в канал `chat:{chat_id}`, `run_id` приходит в `run.started` |
 | POST | `/api/teacher/assignments/{id}/draft/questions/generate` | «Сгенерировать ещё»: `kind`, `count`, `client_message_id` → `202 {chat_id, client_message_id}`. События идут в тот же канал `chat:{chat_id}`. Новые вопросы сохраняются в черновик после проверки схемы, затем приходит `draft.updated` |
-| POST | `/api/teacher/assignments/{id}/publish` | «Опубликовать студентам» на шаге 4: проверка полноты (есть название, дедлайн в будущем, ≥1 требование), публикация версии. Прошлая опубликованная версия получает статус `superseded`. После коммита ставится задача `sync_memory_rules` (раздел 8) |
+| POST | `/api/teacher/assignments/{id}/publish` | «Опубликовать студентам» на шаге 4: проверка полноты (есть название, дедлайн в будущем, ≥1 требование), публикация версии. Прошлая опубликованная версия получает статус `superseded`. После коммита ставится задача `sync_memory_rules`: она передаёт контекст публикации в фоновое обновление профиля преподавателя (раздел 8) и публикацию не задерживает |
 
 Черновики требований и вопросов от агента бэкенд сохраняет в версию сам, после проверки структуры. Если преподаватель правит черновик вручную во время ответа агента, побеждает более поздняя запись. Конфликт отдельного пункта решается по `updated_at` и `updated_by`: ручная правка не перезаписывается генерацией.
 
@@ -301,11 +304,13 @@ Access-токен живёт 15 минут, refresh — 30 дней. «Забы�
 
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/api/teacher/assignments/{id}` | Заголовок: название, дисциплина, группа, дедлайн, формат. Счётчики «Сдано», «Ждут оценки», «Оценено» |
+| GET | `/api/teacher/assignments/{id}` | Заголовок: название, дисциплина, группа, дедлайн, формат. Счётчики «Сдано», «Ждут оценки», «Оценено». Опубликованная версия: `version_id`, `feedback_mode`, стартовый код `template`, `requirements` с источниками (блок «Критерии проверки») |
 | GET | `/api/teacher/assignments/{id}/submissions` | Все студенты группы, включая не сдавших: `submission_id` (`null`, если не сдано), ФИО, дата сдачи, процент дубликата, процент ИИ-генерации (в первой версии `null`, фронтенд показывает «—»), требования `passed/total`, оценка (`null` → «Оценить»), статус попытки. Сортировка по любому столбцу |
 | POST | `/api/teacher/assignments/{id}/draft` | Открытие экрана 6а: вернуть черновик правки, а если его нет — создать из опубликованной версии. Идемпотентно |
-| GET | `/api/teacher/assignments/{id}/scenarios` | Сценарии проверок версии |
-| POST | `/api/teacher/assignments/{id}/scenarios/{sid}/approve` | Утвердить черновик сценария из чата AssistantAgent. В макете экрана нет, API нужен по `docs/agents/assistant-agent.md` и `docs/use_cases.md` (развилка 3) |
+| GET | `/api/teacher/assignments/{id}/scenarios` | Сценарии проверок версии (блок «Сохранённые проверки» на экране 6) |
+| POST | `/api/teacher/assignments/{id}/scenarios/{sid}/approve` | Утвердить черновик сценария из чата AssistantAgent (`docs/agents/assistant-agent.md`, `docs/use_cases.md`, развилка 3). Утверждённые сценарии передаются ReviewAgent в следующих проверках сдач с кодом; черновики не применяются |
+| GET | `/api/teacher/assignments/{id}/similarity` | Блок «Сходство работ»: `SimilarityReport` — `template_excluded` (задан ли стартовый код), `compared` (сколько текущих сдач сравнено), `pairs` по убыванию `percent`: стороны `a`/`b` (`submission_id`, `attempt_id`, студент), `percent` (доля собственного кода без шаблона), `level`, `fragments` (файл и строки в обеих версиях). Только текущие попытки, одна пара — один раз |
+| POST | `/api/teacher/assignments/{id}/similarity/run` | «Запустить сравнение»: синхронно пересчитать сходство всех текущих попыток задания → `{compared}` |
 
 Поток экрана 6а укладывается в одно действие пользователя на каждую кнопку:
 
@@ -320,11 +325,13 @@ Access-токен живёт 15 минут, refresh — 30 дней. «Забы�
 
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/api/teacher/submissions/{sid}` | Текущая попытка: время сдачи, ссылка на репозиторий или файл (`original_name`, `page_count` — шапка чата «otchet_lab3.pdf · 11 страниц»), `commit_sha`, метрики (дубликат, его уровень «Низкий/Умеренный/Высокий», ИИ-генерация `null`, требования), результаты по каждому требованию с объяснением и подтверждениями, `sandbox_status` (строка «Виртуальная машина запущена · репозиторий развёрнут»), статус проверки, `chat_id` |
+| GET | `/api/teacher/submissions/{sid}` | Текущая попытка: время сдачи, ссылка на репозиторий или файл (`original_name`, `page_count` — шапка чата «otchet_lab3.pdf · 11 страниц»), `commit_sha`, метрики (дубликат, его уровень «Низкий/Умеренный/Высокий», ИИ-генерация `null`, требования), результаты по каждому требованию с объяснением и подтверждениями, `scenarios` (результаты утверждённых сценариев в последней проверке: `scenario_id`, `title`, `status`, `explanation`, `evidence`), `sandbox_status` (строка «Виртуальная машина запущена · репозиторий развёрнут»), статус проверки, `chat_id` |
 | GET | `/api/teacher/submissions/{sid}/attempts` | История попыток и отчётов |
+| GET | `/api/teacher/submissions/{sid}/source/tree` | Просмотр кода: файлы проверенной версии (`?attempt_id=`, по умолчанию текущая попытка). Читается из `archive_file_id`, поэтому работает и после удаления песочницы. `source.version` — коммит или `sha256:<архив>` для ZIP |
+| GET | `/api/teacher/submissions/{sid}/source/file` | `?path=&attempt_id=` → текст файла (`content`, `total_lines`, `truncated` — до 512 КБ, `binary`). `path` принимает и ссылку подтверждения `app/x.py:12-20`. Нет файла — `404 source.file.not_found` |
 | GET | `/api/teacher/submissions/{sid}/questions` | Вкладка «Предварительные вопросы и ответы»: открытые и закрытые вопросы задания с эталонными ответами (ответы студента не собираются, раздел 14 №1) |
 | GET | `/api/teacher/submissions/{sid}/individual-questions` | Вкладка «Вопросы по работе студента»: текст, основание, эталонный ответ, видимость |
-| PATCH | `/api/teacher/submissions/{sid}/individual-questions/{qid}` | Правка текста, `visible_to_student` (выборочная публикация) |
+| PATCH | `/api/teacher/submissions/{sid}/individual-questions/{qid}` | Правка текста, `visible_to_student` (выборочная публикация: кнопки «Изменить» и «Опубликовать только этот вопрос» у каждого вопроса) |
 | POST | `/api/teacher/submissions/{sid}/individual-questions/visibility` | `{visible: bool}` для всех вопросов сразу (кнопка «Показать студенту» / «Скрыть от студента») |
 | POST | `/api/teacher/submissions/{sid}/individual-questions/generate` | «Сгенерировать ещё» → `202 {request_id}`. Результат — событие `individual_questions.updated` в канале `submission:{sid}` |
 | GET | `/api/teacher/submissions/{sid}/feedback` | Замечания студенту от ReviewAgent: требование, текст, `visible_to_student` |
@@ -333,8 +340,7 @@ Access-токен живёт 15 минут, refresh — 30 дней. «Забы�
 | PUT | `/api/teacher/submissions/{sid}/grade` | `value` 1–5, `comment` |
 | POST | `/api/teacher/submissions/{sid}/review/rerun` | Повторная проверка с новым ключом идемпотентности |
 | GET | `/api/teacher/submissions/{sid}/chat/messages` | `{chat_id, items}` — история чата с AssistantAgent по текущей попытке, формат сообщения из `docs/agents/prd.md`, раздел 8 |
-| POST | `/api/teacher/submissions/{sid}/chat/messages` | `text`, `client_message_id` → `202 {chat_id, client_message_id}`. Для GitHub бэкенд перед отправкой убеждается, что песочница запущена и проект развёрнут; если она истекла — поднимает заново и сообщает об этом событиями `sandbox.status` в канал чата |
-| GET / POST / PATCH / DELETE | `/api/teacher/memory[/{rule_id}]` | Правила долговременной памяти по дисциплине (прокси к агентному сервису). Экрана в макете нет |
+| POST | `/api/teacher/submissions/{sid}/chat/messages` | `text`, `client_message_id` → `202 {chat_id, client_message_id}`. Для GitHub и ZIP бэкенд перед отправкой убеждается, что песочница запущена и проект развёрнут; если она истекла — поднимает заново и сообщает об этом событиями `sandbox.status` в канал чата |
 
 Эталонные ответы, отчёт, сводка преподавателя, скрытые вопросы и скрытые замечания в студенческие ответы не попадают никогда. За это отвечают отдельные DTO для студента, а не фильтрация полей общего DTO.
 
@@ -346,17 +352,18 @@ Access-токен живёт 15 минут, refresh — 30 дней. «Забы�
 | GET | `/api/student/disciplines/{id}/assignments` | Работа, дедлайн, статус, пайплайн (`succeeded`/`failed`/`null`), оценка |
 | GET | `/api/student/assignments/{id}` | Опубликованная версия: название, дедлайн (`deadline_at`, «18 декабря, 23:59»), формат, методичка (`original_name`, `page_count` — «Методичка · 14 страниц»), требования, открытые вопросы (если пул открыт), остаток времени, краткое состояние своей сдачи, `can_submit` |
 | GET | `/api/files/limits` | Допустимые типы и максимальный размер по `kind` |
-| POST | `/api/files` | Загрузка файла работы (`kind=submission`) → `{id, original_name, size_bytes, page_count}` (экран С4а: «pr2_alekseev.pdf · 11 страниц · загружен») |
-| POST | `/api/student/assignments/{id}/submissions` | `repo_url` или `file_id`, `comment` → новая попытка. Для GitHub проверяется, что URL указывает на публичный репозиторий github.com. Сроки — раздел 4.4 |
+| POST | `/api/files` | Загрузка файла работы (`kind=submission`, документ, или `kind=project_archive`, ZIP проекта для формата `archive`) → `{id, original_name, size_bytes, sha256, page_count}` (экран С4а: «pr2_alekseev.pdf · 11 страниц · загружен») |
+| POST | `/api/student/assignments/{id}/submissions` | `repo_url` или `file_id`, `comment` → новая попытка. Для GitHub проверяется, что URL указывает на публичный репозиторий github.com. Для `archive` нужен свой файл `kind=project_archive`, для `file` — `kind=submission`; без файла — `422 submission.file.required` («Выберите ZIP-архив проекта» / «Нужен файл работы»), попытка не создаётся. Сроки — раздел 4.4 |
 | GET | `/api/student/assignments/{id}/submission` | Текущая попытка: статус, этапы пайплайна, «Моя работа», общие вопросы, открытые студенту индивидуальные вопросы, открытые студенту замечания, оценка и комментарий, `attempts` — краткая история попыток (номер, дата, статус, оценка) |
 | GET | `/api/student/assignments/{id}/submission/pipeline/stages/{code}/log` | Полный лог этапа |
-| POST | `/api/student/assignments/{id}/submission/pipeline/rerun` | «Запустить заново»: новый запуск для той же попытки, коммит берётся заново из ветки по умолчанию |
+| POST | `/api/student/assignments/{id}/submission/pipeline/rerun` | «Запустить заново» (GitHub и ZIP, только после `deploy_failed`): новый запуск для той же попытки. Для GitHub коммит берётся заново из ветки по умолчанию, для ZIP распаковывается тот же архив |
 | GET | `/api/files/{id}/download` | Скачать методичку, свою работу или архив своего репозитория: проверка прав, затем редирект на presigned-ссылку MinIO (TTL 5 минут) |
 
 «Моя работа» (экраны С5, С5а):
 
 - для файла — `{file_id, original_name, size_bytes}` («pr2_alekseev.pdf · Файл · 1,2 МБ»);
-- для GitHub — `repo_url` и архив `{file_id, size_bytes}` («Репозиторий · архив 2,4 МБ · Скачать»). Архив — снимок коммита, который проверялся (раздел 7.2). Пока клонирование не прошло, архива нет и кнопка «Скачать» не показывается.
+- для GitHub — `repo_url` и архив `{file_id, size_bytes}` («Репозиторий · архив 2,4 МБ · Скачать»). Архив — снимок коммита, который проверялся (раздел 7.2). Пока клонирование не прошло, архива нет и кнопка «Скачать» не показывается;
+- для ZIP — загруженный файл `file` и проверяемый снимок `archive` (нормализованный ZIP, раздел 7.2); `archive` равен `null`, пока этап получения исходников не прошёл.
 
 **Ограничения файлов** (то же отдаёт `GET /api/files/limits`; значения настраиваются):
 
@@ -364,9 +371,21 @@ Access-токен живёт 15 минут, refresh — 30 дней. «Забы�
 |---|---|---|
 | `methodology` | PDF, DOCX, TXT | до 20 МБ |
 | `submission` | PDF, DOCX, TXT (`application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/plain`) | до 20 МБ |
+| `project_archive` (студент), `template` (преподаватель) | ZIP (`.zip`) | до 20 МБ (`MAX_UPLOAD_MB`); не больше `MAX_ARCHIVE_FILES` = 2000 файлов, `MAX_ARCHIVE_UNPACKED_MB` = 200 МБ после распаковки, степень сжатия одного файла не выше `MAX_ARCHIVE_RATIO` = 200 |
 | `submission_archive` | создаёт только бэкенд | до 50 МБ (`MAX_REPO_ARCHIVE_MB`) |
 
-Тип проверяется по содержимому, а не только по расширению. Ошибки: `413 file.too_large`, `415 file.unsupported_type`. Число страниц определяет агентный сервис (`/documents/inspect`) синхронно при загрузке с таймаутом 5 секунд. Если он не успел, `page_count = null`: фронтенд не показывает «N страниц», а задача `inspect_file` дозаполнит значение позже.
+Тип проверяется по содержимому, а не только по расширению. Ошибки: `413 file.too_large`, `415 file.unsupported_type` («Нужен архив ZIP» для архивов). ZIP проверяется по центральному каталогу и CRC до сохранения и ещё раз перед распаковкой; нарушения — `422 file.archive.*`: `corrupted`, `bad_path` (абсолютный путь или выход за каталог работы), `symlink`, `encrypted`, `too_many_files`, `too_large_unpacked`, `suspicious_ratio`, `empty`. Служебные `__MACOSX/`, `.DS_Store`, `Thumbs.db` отбрасываются, общая корневая папка срезается. Для архивов число страниц не определяется. Число страниц определяет агентный сервис (`/documents/inspect`) синхронно при загрузке с таймаутом 5 секунд. Если он не успел, `page_count = null`: фронтенд не показывает «N страниц», а задача `inspect_file` дозаполнит значение позже.
+
+### 5.7. Правила дисциплин и профиль преподавателя (страница `/teacher/rules`, в макете экрана нет)
+
+Страница открывается из меню шапки «Правила дисциплин» (`docs/design/README.md`). Оба ресурса — прокси к агентному сервису (`docs/agents/prd.md`, разделы 8 и 10).
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET / POST / PATCH / DELETE | `/api/teacher/memory[/{rule_id}]` | Явные правила дисциплины (`discipline_id` обязателен, доступ по нагрузке — `403 memory.discipline.forbidden`). Действуют сразу во всех новых черновиках дисциплины. Старые копии требований с `source_ref` `requirement:…` в список не попадают |
+| GET | `/api/teacher/profile/preferences` | Карточка «Что ИИ заметил в ваших заданиях»: `PreferenceList`. Общие предпочтения и предметные по дисциплинам нагрузки преподавателя. У предпочтения: `scope` (`general` — «Во всех ваших дисциплинах», `subject` — «Только в дисциплине …», `discipline_name`), `kind` (`formulation`/`verification`), `statement`, `applies_when`, `action`, `state` (`active` — «Учитывается», `observed` — «Замечено один раз», `suspended` — «Приостановлено»), `state_reason`, `version`, `edited_by_teacher`, `basis` — задания-основания (`assignment_title`, `discipline_name`, `version_number`), без текста переписки. Порядок: активные, замеченные, приостановленные |
+| PATCH | `/api/teacher/profile/preferences/{preference_id}` | `PreferencePatch` (`statement`, `applies_when`, `action`). Исправленная формулировка становится окончательной: фоновое обновление её не перезаписывает. Нет предпочтения — `404 preference.not_found` |
+| DELETE | `/api/teacher/profile/preferences/{preference_id}` | `204`. Предпочтение перестаёт влиять на новые черновики и не восстанавливается повторной обработкой старых публикаций. Опубликованные задания не меняются |
 
 ---
 
@@ -507,12 +526,13 @@ class SandboxProvider(ABC):
 
 Тест `LocalDockerSandboxProvider` на Docker хоста — `uv run pytest -m docker`. `FakeSandboxProvider` с записанными ответами пока не сделан (раздел 14).
 
-### 7.2. Пайплайн (GitHub)
+### 7.2. Пайплайн (GitHub и ZIP)
 
 Taskiq-задача `run_pipeline(attempt_id, run_id)` вызывает сценарий `PipelineService.run` (`application/pipeline/runner.py`):
 
 1. Создать песочницу (или подключиться к живой для этой попытки), записать `sandboxes`.
 2. **clone**: `git clone --depth 1 <repo_url>` в `workdir`, затем `git rev-parse HEAD` → `commit_sha` в попытку. Затем `git archive --format=zip HEAD` → `get_file` → MinIO (`files.kind=submission_archive`, `attempt.archive_file_id`). Архив — снимок проверенного кода: его скачивает студент («Моя работа», экран С5) и по нему идёт сравнение на дубликаты (8.1). Архив больше `MAX_REPO_ARCHIVE_MB` — падение этапа с понятной причиной в `error_excerpt`.
+   Для ZIP (`archive`) этап `clone` распаковывает архив: загруженный `project_archive` проверяется заново (раздел 5.6), нормализуется (срезается корневая папка, служебные файлы отбрасываются), в лог пишутся число файлов и их список, затем `unzip` в `workdir`. Нормализованный ZIP сохраняется как `submission_archive` в `attempt.archive_file_id`: это версия исходников (`sha256:<digest>`), её видят преподаватель, агенты и сравнение работ. Повторное развёртывание распаковывает уже сохранённый снимок. Ошибка архива — падение этапа с причиной в `error_excerpt`.
 3. **build**: `docker compose build`.
 4. **up**: `docker compose up -d`, затем ожидание, пока все сервисы перейдут в `running`/`healthy` (таймаут настраивается).
 5. Каждый этап: статус, длительность, вывод через `on_output` → `pipeline.log` в WebSocket, хвост в `log_tail`, полный лог в MinIO, `error_excerpt` при падении. Следующие этапы после падения получают `skipped`.
@@ -520,7 +540,7 @@ Taskiq-задача `run_pipeline(attempt_id, run_id)` вызывает сцен
 
 Таймауты по умолчанию: clone — 2 минуты, build — 10 минут, up — 3 минуты. Одновременных пайплайнов не больше `PIPELINE_CONCURRENCY` (семафор на процесс воркера плюс число процессов воркера).
 
-Песочница после успешного развёртывания живёт `SANDBOX_TTL` (по умолчанию 4 часа) для ReviewAgent и чата AssistantAgent. Каждый вызов шлюза (7.3) продлевает `expires_at` на `SANDBOX_TTL`. Периодическая задача `reap_sandboxes` удаляет истёкшие, но не трогает песочницу, пока по её попытке есть `review_run` или `agent_requests` в состоянии `queued`/`running`. Когда преподаватель пишет в чат по удалённой песочнице, пайплайн выполняется заново на том же `commit_sha`, ход виден в чате событиями `sandbox.status`.
+Песочница после успешного развёртывания живёт `SANDBOX_TTL` (по умолчанию 4 часа) для ReviewAgent и чата AssistantAgent. Каждый вызов шлюза (7.3) продлевает `expires_at` на `SANDBOX_TTL`. Периодическая задача `reap_sandboxes` удаляет истёкшие, но не трогает песочницу, пока по её попытке есть `review_run` или `agent_requests` в состоянии `queued`/`running`. Когда преподаватель пишет в чат по удалённой песочнице, пайплайн выполняется заново на том же `commit_sha` (для ZIP — на сохранённом снимке), ход виден в чате событиями `sandbox.status`.
 
 ### 7.3. Шлюз песочниц для агентного сервиса
 
@@ -533,7 +553,7 @@ Taskiq-задача `run_pipeline(attempt_id, run_id)` вызывает сцен
 | POST | `/internal/sandboxes/{id}/files/write` | `{path, content}` → `{path, size_bytes, created}`. Создаёт или перезаписывает текстовый файл, родительские каталоги создаются. До 256 КБ, иначе `413 sandbox.file.too_large`; каталог по пути — `422 sandbox.file.is_directory` |
 | POST | `/internal/sandboxes/{id}/files/delete` | `{path, recursive}` → `{path, type: file\|dir}`. Непустой каталог — только с `recursive=true`; нет пути — `422 sandbox.file.not_found` |
 | POST | `/internal/sandboxes/{id}/files/list` | `{path, depth}` → `{entries: [{path, type: file\|dir, size}]}` (`size` пока `null`, без `.git`) |
-| POST | `/internal/sandboxes/{id}/http` | `{method, url \| path, headers, json \| body, timeout_s}` → `{status, headers, body, elapsed_ms}`. `path` (`/health`, `:8080/health`) отсчитывается от `http://localhost` внутри песочницы; `status=0` — приложение не ответило |
+| POST | `/internal/sandboxes/{id}/http` | `{method, url \| path, headers, json \| body, timeout_s}` → `{status, headers, body, elapsed_ms}`. `path` (`/health`, `:8080/health`) отсчитывается от `http://localhost` внутри песочницы. Путь без порта шлюз направляет на первый опубликованный порт из `docker compose ps` проекта (если порт 80 не опубликован); явный порт и абсолютный URL не меняются. `status=0` — приложение не ответило |
 | GET | `/internal/sandboxes/{id}/logs?tail=N` | `docker compose logs` с ограничением строк (`lines` — синоним `tail`), ответ `text/plain` |
 
 Заголовки: `Authorization: Bearer <token шлюза>`, `X-Agent-Run-ID`. Ошибки — Problem Details с `code`. Запись и удаление разрешены только внутри `workdir`, кроме самого `workdir` и `.git` (`422 sandbox.path.workdir`, `422 sandbox.path.git`): `.git` остаётся нетронутым, чтобы версия сдачи всегда определялась. Шлюз пишет в аудит путь и размер, но не содержимое файла.
@@ -559,11 +579,12 @@ Taskiq-задача `run_pipeline(attempt_id, run_id)` вызывает сцен
 
 Контракт описан в `docs/agents/prd.md`, раздел 8 «API для бэкенда». Приоритет у агентной стороны: бэкенд подстраивается под её события и форматы, а менять контракт можно только в обоих документах сразу. На стороне бэкенда:
 
-- `AgentClient` (ABC в `application/interfaces/agents.py`) и реализация `HttpAgentClient` на httpx (`AGENT_CLIENT=http`, `AGENTS_URL`). Сервисный токен — `Authorization: Bearer <AGENTS_SERVICE_TOKEN>`. `X-Request-ID` пробрасывается. Для разработки без агентов есть `FakeAgentClient` (`AGENT_CLIENT=fake`, по умолчанию): детерминированно эмулирует SSE чатов (шаги, дельты, `draft`), результат проверки (через `FAKE_REVIEW_DURATION_S` секунд), индивидуальные вопросы, память и `/documents/inspect`; состояние хранит в Redis, чтобы его видели и API, и воркер.
+- `AgentClient` (ABC в `application/interfaces/agents.py`) и реализация `HttpAgentClient` на httpx (`AGENT_CLIENT=http`, `AGENTS_URL`). Сервисный токен — `Authorization: Bearer <AGENTS_SERVICE_TOKEN>`. `X-Request-ID` пробрасывается. Для разработки без агентов есть `FakeAgentClient` (`AGENT_CLIENT=fake`, по умолчанию): детерминированно эмулирует SSE чатов (шаги, дельты, `draft`), результат проверки (через `FAKE_REVIEW_DURATION_S` секунд), индивидуальные вопросы, память и `/documents/inspect`; состояние хранит в Redis, чтобы его видели и API, и воркер. Профиль фейк не наполняет: предпочтения появляются только в настоящем агентном сервисе.
 - **Форматы, к которым подстроен бэкенд** (`docs/agents/prd.md`, раздел 15, п. 7):
   - событие `draft` с `kind: "assignment"`: `requirement_ops` — плоские операции `{op, requirement_id?, temp_id?, text, check_hint, sources}` (вложенный объект `requirement` тоже принимается); `temp_id`, `assumptions`, `requirement_ids` у вопросов бэкенд пока не использует;
   - у закрытых вопросов агент передаёт `correct_option` текстом варианта, бэкенд хранит индекс: при отправке черновика индекс превращается в текст, при приёме — текст в индекс;
-  - `review_run_id` в `POST /submission-chats` передаётся, только если это UUID запуска агентов (у демо-данных его нет).
+  - `review_run_id` в `POST /submission-chats` передаётся, только если это UUID запуска агентов (у демо-данных его нет);
+  - в сообщении чата по сдаче `submission_format` берётся из попытки (`github`/`archive`/`file`), `sandbox` передаётся для GitHub и ZIP.
 - **Потерянная сессия чата.** Если агентный сервис отвечает `404 chat.not_found` на `GET …/messages` или на отправку сообщения (чаты демо-данных, созданные `FakeAgentClient`, или сброшенная БД агентов), бэкенд создаёт новую сессию (`POST /assignment-chats` или `/submission-chats`), сохраняет её в `agent_chats.agent_session_id` и возвращает пустую историю; `chat_id` не меняется. Сообщение, отправленное в потерянную сессию, один раз переотправляется в новую. `skillproof demo` при `AGENT_CLIENT=http` чатов не создаёт.
 - **Ключи идемпотентности.** Их формирует бэкенд и передаёт в `Idempotency-Key` для каждой операции, создающей запуск:
 
@@ -572,19 +593,23 @@ Taskiq-задача `run_pipeline(attempt_id, run_id)` вызывает сцен
   | Сообщение в чат и «Сгенерировать ещё» в мастере | `chat:{client_message_id}` |
   | Проверка ReviewAgent | `review:{attempt_id}:{n}`, где `n` — номер проверки попытки |
   | «Сгенерировать ещё» индивидуальные вопросы | `iq:{agent_request_id}` |
+  | Обновление профиля после публикации | `profile:{version_id}` |
 
 - **Чаты (AssignmentAgent, AssistantAgent) и генерация вопросов в мастере.** Сценарий создаёт `agent_requests` и после коммита ставит Taskiq-задачу. Задача отправляет запрос, читает SSE и транслирует события в `chat:{chat_id}` по таблице из раздела 6. SSE читает задача, а не обработчик HTTP-запроса фронтенда: так поток не зависит от соединения пользователя. Обрыв SSE до `run_started` — повтор запроса с тем же ключом (агент вернёт уже созданный запуск). Обрыв после — чтение итога через `GET /runs/{run_id}` без повторного запуска.
 - **Проверка (ReviewAgent).** Задача `start_review(attempt_id)` сначала считает сравнение на дубликаты (8.1) — его результат входит в запрос, — затем выпускает токен шлюза (7.3), отправляет запрос и получает `202 {run_id}`. Отдельная задача `compute_similarity` есть, но в основном потоке не нужна: порядок «сравнение → проверка» держит одна задача.
 - **Индивидуальные вопросы «Сгенерировать ещё».** Сценарий создаёт `agent_requests` (`kind=individual_questions`), задача вызывает `/reviews/{run_id}/questions/generate` и получает `202 {run_id}`.
-- **Опрос.** Периодическая задача `poll_agent_runs` (планировщик Taskiq, раз в 15 секунд) опрашивает все незавершённые `review_runs` и `agent_requests` с `kind=individual_questions`. Отчёт, вопросы и замечания сохраняются одной транзакцией, а попытка переходит из `reviewing` в `reviewed` (при любом итоге проверки, в том числе `failed`: сбой агента не блокирует оценку). После этого публикуются `review.status_changed`, `submission.status_changed` (`reviewed`) или `individual_questions.updated`, а при `feedback_mode=auto` замечания сразу становятся видимыми студенту. Студенту `reviewed` без оценки по-прежнему показывается как «На проверке» (раздел 4.4).
-- **Что передаётся в проверку:** версия задания и утверждённые требования, утверждённые сценарии, режим обратной связи, формат; для GitHub — `repo_url`, `commit_sha`, `sandbox: {gateway_url, token, workdir}`; для файла — `{url, sha256, content_type, original_name}` (presigned-ссылка MinIO, TTL 1 час); результаты сравнения на дубликаты.
+- **Опрос.** Периодическая задача `poll_agent_runs` (планировщик Taskiq, раз в 15 секунд) опрашивает все незавершённые `review_runs` и `agent_requests` с `kind=individual_questions`. Отчёт, вопросы и замечания сохраняются одной транзакцией, а попытка переходит из `reviewing` в `reviewed` (при любом итоге проверки, в том числе `failed`: сбой агента не блокирует оценку). После этого публикуются `review.status_changed`, `submission.status_changed` (`reviewed`) или `individual_questions.updated`, а при `feedback_mode=auto` замечания сразу становятся видимыми студенту. Студенту `reviewed` без оценки показывается как «Автопроверка завершена» (`checked`, раздел 4.4).
+- **Что передаётся в проверку:** версия задания и утверждённые требования, утверждённые сценарии, режим обратной связи, формат; для GitHub — `repo_url`, `commit_sha`, `sandbox: {gateway_url, token, workdir}`; для ZIP — `sandbox` (песочница с распакованным снимком); для файла — `{url, sha256, content_type, original_name}` (presigned-ссылка MinIO, TTL 1 час); результаты сравнения на дубликаты.
 - **Методичка для AssignmentAgent** передаётся так же: `{url, sha256, content_type, original_name}`.
 - **Документы.** Число страниц (`files.page_count`) и текст для сравнения работ бэкенд получает через `POST /documents/inspect`. Сам бэкенд документы не разбирает (раздел 1).
-- **Память преподавателя.** После публикации версии задача `sync_memory_rules(version_id)` передаёт в `POST /memory/rules` требования, у которых среди источников есть сообщение чата или ручная правка. `source_ref` = `requirement:{version_id}:{requirement_id}`. Почему так — `docs/agents/prd.md`, раздел 10. `skillproof import` заводит правила из `memory_rules` в seed-файле.
+- **Правила дисциплины.** Явные правила преподаватель ведёт на странице «Правила дисциплин» (раздел 5.7, прокси к `/memory/rules`); `skillproof import` заводит правила из `memory_rules` в seed-файле. Копирование требований в память при публикации больше не выполняется; записи с `source_ref` `requirement:…`, созданные им раньше, остаются данными, но правилами не считаются (ни бэкендом, ни агентами).
+- **Профиль преподавателя.** После публикации версии задача `sync_memory_rules(version_id)` (имя сохранено) вызывает `ProfileService.publish` (`application/memory/profile.py`): передаёт в `POST /profile/updates` контекст публикации — `teacher_id`, `discipline_id`, `assignment_id`, `version_id`, `version_number`, `session_id` чата AssignmentAgent этой версии и утверждённые требования (`id`, `text`, `check_hint`, `sources`) — и получает `202 {run_id}`. Ключ `profile:{version_id}`: повтор задачи не создаёт второй запуск. Неопубликованная версия пропускается. Переписку агентный сервис читает сам и сам решает, что попадёт в профиль (`docs/agents/prd.md`, раздел 10). Результат запуска бэкенд не опрашивает. Просмотр, правка и удаление предпочтений — раздел 5.7: `GET /profile/preferences` с `teacher_id` и `discipline_id` дисциплин нагрузки, названия заданий и дисциплин в `basis` бэкенд подставляет сам и только для заданий этого преподавателя.
 
 ### 8.1. Сравнение работ на дубликаты
 
-Сценарий — `application/reviews/similarity.py`, интерфейс `SimilarityChecker` — `application/interfaces/similarity.py`, реализация — `infrastructure/similarity/shingles.py`. Первая реализация: нормализация текста или кода (без комментариев и пробелов), шинглы по токенам, коэффициент Жаккара против всех попыток того же задания. Код берётся из архива попытки (`archive_file_id`, раздел 7.2), текст документов — из `/documents/inspect` (агентный сервис кеширует его по `sha256`). Из сравнения исключается шаблон: методичка и файлы стартового репозитория, если он указан. Результат — `score` и совпавшие фрагменты; уровень («Низкий», «Умеренный», «Высокий») по настраиваемым порогам. Результат передаётся ReviewAgent и сам по себе на оценку не влияет.
+Сценарий — `application/reviews/similarity.py`, интерфейс `SimilarityChecker` — `application/interfaces/similarity.py`, реализация — `infrastructure/similarity/shingles.py`. Сравнение идёт по файлам: код берётся из проверяемого снимка попытки (`archive_file_id`, раздел 7.2; только файлы с расширениями исходников, без служебных каталогов), текст документов — из `/documents/inspect` (агентный сервис кеширует его по `sha256`). Нормализация: без комментариев и пробелов, идентификаторы, числа и строки заменяются метками, поэтому переименование переменных не скрывает копию. Шинглы по 10 токенов с привязкой к файлу и строке; оценка пары — максимум из коэффициента Жаккара и доли собственного кода, совпавшего с другой работой. Против всех текущих попыток того же задания.
+
+Шаблон исключается с обеих сторон: для GitHub и ZIP — стартовый код задания (`template_file_id`, нормализуется как архив студента), для документов — методичка. Без шаблона общий стартовый код может давать совпадения, отчёт сообщает об этом (`template_excluded=false`). Результат — `score` и до 10 совпавших фрагментов на пару, у каждого файл и строки в обеих версиях; уровень («Низкий», «Умеренный», «Высокий») по настраиваемым порогам (`SIMILARITY_MODERATE`, `SIMILARITY_HIGH`). Считается в `start_review` и по кнопке «Запустить сравнение» (раздел 5.4), отчёт по заданию — `GET …/similarity`. Результат передаётся ReviewAgent как сигнал и сам по себе на оценку не влияет: совпадение — повод обсудить решение на защите, а не вывод о списывании.
 
 ---
 
@@ -688,17 +713,18 @@ structlog — единственный способ писать логи в к�
 | 1 | В макете (экран 7) есть письменные ответы студента на вопросы и ссылка на «неверный ответ на закрытый вопрос». В `docs/agents/architecture.md` студент отвечает устно, ответы не собираются | Как в `docs/agents/*.md`: ответы не собираются, вкладка «Предварительные вопросы» показывает вопросы задания с эталонными ответами |
 | 2 | Столбец «ИИ-генерация» в макете, а расчёт исключён из первой версии | Поле есть в API со значением `null`, фронтенд показывает «—» |
 | 3 | Кто реализует сравнение работ | Модуль бэкенда (раздел 8.1), текст документов — из агентного сервиса |
-| 4 | Выбор режима обратной связи (`docs/use_cases.md`, шаг 4 преподавателя) в макете не показан | Поле `feedback_mode` в версии задания, по умолчанию `manual`, в интерфейсе первой версии не меняется. Публикация замечаний — вкладка на экране 7 (раздел 5.5) |
-| 5 | Утверждение сценариев проверок и управление памятью есть в `docs/agents/*.md` и `docs/use_cases.md`, но экранов нет | Только API. Память наполняется при публикации и из сида (раздел 8) |
+| 4 | Выбор режима обратной связи (`docs/use_cases.md`, шаг 4 преподавателя) в макете не показан | Поле `feedback_mode` в версии задания, по умолчанию `manual`. Выбирается на шаге 1 мастера и на экране 6а (карточки «После просмотра преподавателем» / «Автоматическая ограниченная», `docs/design/README.md`). Публикация замечаний — вкладка на экране 7 (раздел 5.5) |
+| 5 | Утверждение сценариев проверок и управление памятью есть в `docs/agents/*.md` и `docs/use_cases.md`, но экранов нет | Без новых экранов: блок «Сохранённые проверки» на экране 6 (утверждение сценариев) и страница «Правила дисциплин» из меню шапки (правила и профиль, раздел 5.7). Правила вводит преподаватель или сид; предпочтения профиль выводит сам после публикаций (раздел 8) |
 | 6 | Сдача после дедлайна | Первая попытка — только до дедлайна; пересдача после дедлайна разрешена (раздел 4.4, по `docs/use_cases.md`) |
 | 7 | «Забыли пароль?» | Сброс через CLI, ссылка на экране ведёт на инструкцию |
 | 8 | Правило вычисления статуса работы | Раздел 4.6; черновики в списке не показываются |
-| 9 | Повторное использование требований прошлого задания (`docs/use_cases.md`, развилка 1) | Экрана нет. Частично покрывается памятью: требования из чата и ручные правки уходят в память при публикации |
+| 9 | Повторное использование требований прошлого задания (`docs/use_cases.md`, развилка 1) | Экрана нет. Частично покрывается правилами дисциплины и профилем: повторяющиеся уточнения из чатов двух опубликованных заданий становятся предпочтением, которое AssignmentAgent применяет в новых черновиках (`docs/agents/prd.md`, раздел 10). Сами требования прошлого задания не копируются |
 | 10 | Показ студенту статусов требований (`docs/use_cases.md`, сценарий 1, шаг 4) | В макете нет. Студент видит только опубликованные замечания (они привязаны к требованиям) |
 | 11 | Макет противоречив по демо-студенту: экран 7 показывает проверенную сдачу Лабораторной №3, экраны С2–С5 — несданную или упавшую на развёртывании | `skillproof demo`: у `student` (Дмитрий Алексеев) Лабораторная №3 сдана и проверена (экраны 6, 7); упавший пайплайн с `KeyError: 'DATABASE_URL'` (экран С5) — у второго синтетического студента `student2`; сдачу файлом (С3а–С5а) можно показать на Практической №2 по «Базам данных», она у `student` не сдана |
-| 12 | Отдельная задача `compute_similarity` и `start_review` | Сравнение считается внутри `start_review` перед запуском агента, потому что его результат входит в запрос к ReviewAgent (раздел 8) |
+| 12 | Отдельная задача `compute_similarity` и `start_review` | Сравнение считается внутри `start_review` перед запуском агента, потому что его результат входит в запрос к ReviewAgent (раздел 8). Пересчёт по всему заданию — синхронно в запросе `POST …/similarity/run` (раздел 5.4); при большом числе сдач его стоит перенести в задачу воркера |
 | 13 | Гонка параллельных `refresh` из нескольких вкладок | Повтор только что заменённого refresh-токена в течение 20 секунд не считается кражей: возвращается новый access-токен без новой cookie. Позже — отзыв всей цепочки |
 | 14 | Песочницы демо-сдач | Демо создаёт записи `sandboxes` со статусом `stopped` (реальных контейнеров нет). Первое сообщение в чат по такой сдаче пытается развернуть репозиторий заново; синтетические репозитории не существуют, поэтому чат отвечает без ВМ (`sandbox.status=failed`) |
 | 15 | `FakeSandboxProvider` для unit-тестов пайплайна (раздел 12) | Не сделан: пайплайн проверен на реальном `LocalDockerSandboxProvider` (`pytest -m docker` и ручной прогон с `octocat/Hello-World`). Этапы `build` и `up` прогнаны кодом пайплайна на синтетическом compose-проекте в песочнице `docker:27-dind` (готовность песочницы определяется по непустой версии вложенного демона: `docker info --format` возвращает 0 и без демона). Полный прогон с клоном из GitHub и проверкой ReviewAgent через шлюз не выполнялся — нужен свой тестовый репозиторий |
 | 16 | Интеграционные тесты на testcontainers (раздел 12) | API-тесты используют PostgreSQL из compose-стенда и создают временную БД; без PostgreSQL они пропускаются. Redis, MinIO, агенты в API-тестах — фейки |
-| 17 | Статус студента после завершения проверки | Отдельного статуса «Проверено агентом» у студента нет: макет (С5) знает только «Разворачивается», «Не развёрнуто», «На проверке», «Проверено», а «Проверено» означает выставленную оценку. Поэтому `StudentWorkStatus` остаётся `reviewing`, пока нет оценки; переход попытки в `reviewed` виден по событию `submission.status_changed`. Если студенту нужно видеть окончание автопроверки — это изменение макета |
+| 17 | Статус студента после завершения проверки | Макет (С5) знает только «Разворачивается», «Не развёрнуто», «На проверке», «Проверено» («Проверено» — выставленная оценка), а сценарий автоматической обратной связи (`docs/use_cases.md`, развилка 2) требует, чтобы студент видел окончание автопроверки. Решено изменением макета: `StudentWorkStatus.checked` — «Автопроверка завершена» для `reviewed` без оценки (раздел 4.4, `docs/design/README.md`) |
+| 18 | Предметные предпочтения дисциплин, которых больше нет в нагрузке преподавателя | Бэкенд запрашивает профиль только по дисциплинам текущей нагрузки (раздел 5.7), поэтому такие предпочтения не видны и не удаляются через интерфейс, хотя в новых черновиках этих дисциплин тоже не применяются. Если нужна полная очистка профиля — отдельный запрос без фильтра по нагрузке |

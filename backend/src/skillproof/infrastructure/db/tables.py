@@ -189,6 +189,7 @@ assignment_versions = table(
     ts("deadline_at", nullable=False),
     sa.Column("submission_format", enum(SubmissionFormat), nullable=False),
     fk("methodology_file_id", "files.id", nullable=True, ondelete="SET NULL"),
+    fk("template_file_id", "files.id", nullable=True, ondelete="SET NULL"),
     sa.Column("open_pool_visible", sa.Boolean, nullable=False, server_default=sa.true()),
     sa.Column("feedback_mode", enum(FeedbackMode), nullable=False, server_default=FeedbackMode.MANUAL.value),
     ts("published_at"),

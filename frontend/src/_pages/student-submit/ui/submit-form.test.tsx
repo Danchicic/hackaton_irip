@@ -179,6 +179,8 @@ describe("SubmitForm · файл (С4а)", () => {
 
     await user.upload(screen.getByLabelText("Файл работы"), pdf());
     expect(await screen.findByText(/Загрузка… 0 %/)).toBeInTheDocument();
+    // пока файл грузится, отправить работу без file_id нельзя
+    expect(screen.getByRole("button", { name: "Отправить на проверку" })).toBeDisabled();
     await act(async () =>
       release(
         reply(201, {
@@ -192,6 +194,7 @@ describe("SubmitForm · файл (С4а)", () => {
       ),
     );
     expect(await screen.findByText("11 страниц · загружен")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Отправить на проверку" })).toBeEnabled();
 
     // удалить и загрузить заново
     await user.click(screen.getByRole("button", { name: "Удалить pr2_alekseev.pdf" }));

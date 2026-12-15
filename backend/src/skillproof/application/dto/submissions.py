@@ -1,5 +1,5 @@
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
@@ -121,6 +121,18 @@ class TeacherSubmissionDetail:
     sandbox_status: SandboxStatus | None
     chat_id: uuid.UUID | None
     grade: GradeDTO | None
+    scenarios: list[ScenarioCheck] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class ScenarioCheck:
+    """Result of an approved check scenario in the latest review (teacher only)."""
+
+    scenario_id: uuid.UUID | None
+    title: str
+    status: RequirementResultStatus
+    explanation: str | None
+    evidence: list[dict[str, Any]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,3 +342,29 @@ class SubmitInput:
     repo_url: str | None
     file_id: uuid.UUID | None
     comment: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SimilaritySide:
+    submission_id: uuid.UUID
+    attempt_id: uuid.UUID
+    student: StudentRef
+
+
+@dataclass(frozen=True, slots=True)
+class SimilarityPairDTO:
+    """Two current submissions with common code outside the template. A signal for the defence, not a verdict."""
+
+    a: SimilaritySide
+    b: SimilaritySide
+    percent: int
+    level: SimilarityLevel
+    # [{"a": {"path", "start", "end"}, "b": {...}, "tokens": n}] — line ranges in the checked versions
+    fragments: list[dict[str, Any]]
+
+
+@dataclass(frozen=True, slots=True)
+class SimilarityReportDTO:
+    template_excluded: bool
+    compared: int
+    pairs: list[SimilarityPairDTO]

@@ -27,6 +27,8 @@ from skillproof.application.dto.agents import (
     DocumentInspection,
     FileLink,
     MemoryRuleData,
+    PreferenceData,
+    ProfileUpdateInput,
     QuestionsGenerateInput,
     ReviewInput,
     SubmissionChatInput,
@@ -467,6 +469,40 @@ class FakeAgentClient(AgentClient):
         removed = await self._redis.hdel(self._memory_key(teacher_id, discipline_id), rule_id)
         if not removed:
             raise NotFoundError("memory.rule.not_found", "Правило не найдено")
+
+    # --- profile -----------------------------------------------------------------------------
+    # The fake service learns nothing: preferences appear only in the real agent service.
+
+    def _profile_key(self, teacher_id: uuid.UUID) -> str:
+        return f"{PREFIX}:profile:{teacher_id}"
+
+    async def start_profile_update(self, payload: ProfileUpdateInput, idempotency_key: str) -> str:
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, idempotency_key))
+
+    async def list_preferences(self, teacher_id: uuid.UUID, discipline_ids: list[uuid.UUID]) -> list[PreferenceData]:
+        raw = await self._redis.hgetall(self._profile_key(teacher_id))
+        allowed = {str(d) for d in discipline_ids}
+        items = [common.preference(json.loads(v)) for v in raw.values()]
+        return [
+            p for p in items if p.state != "deleted" and (p.scope == "general" or (p.discipline_id or "") in allowed)
+        ]
+
+    async def update_preference(
+        self, teacher_id: uuid.UUID, preference_id: str, changes: dict[str, str]
+    ) -> PreferenceData:
+        key = self._profile_key(teacher_id)
+        raw = await self._redis.hget(key, preference_id)
+        if raw is None:
+            raise NotFoundError("agents.not_found", "Объект в сервисе агентов не найден")
+        data = json.loads(raw) | changes
+        data["edited_by_teacher"] = True
+        data["version"] = int(data.get("version") or 1) + 1
+        await self._redis.hset(key, preference_id, json.dumps(data, ensure_ascii=False))
+        return common.preference(data)
+
+    async def delete_preference(self, teacher_id: uuid.UUID, preference_id: str) -> None:
+        if not await self._redis.hdel(self._profile_key(teacher_id), preference_id):
+            raise NotFoundError("agents.not_found", "Объект в сервисе агентов не найден")
 
     # --- documents ---------------------------------------------------------------------------
 

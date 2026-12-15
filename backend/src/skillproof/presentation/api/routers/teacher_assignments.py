@@ -18,6 +18,7 @@ from skillproof.application.dto.assignments import (
 )
 from skillproof.application.dto.submissions import SubmissionSortSpec
 from skillproof.application.interfaces.queries import TeacherAssignmentQueries
+from skillproof.application.reviews.similarity import SimilarityService
 from skillproof.domain.assignments.entities import AssignmentStatus
 from skillproof.presentation.api.deps import Teacher
 from skillproof.presentation.api.schemas.common import ERROR_RESPONSES
@@ -44,6 +45,8 @@ from skillproof.presentation.api.schemas.teacher import (
     RequirementPatch,
     Scenario,
     ScenarioList,
+    SimilarityReport,
+    SimilarityRunResult,
     SortOrder,
     SubmissionSortField,
     TeacherAssignmentDetail,
@@ -131,6 +134,8 @@ async def create_assignment(
             deadline_date=body.deadline_date,
             submission_format=body.submission_format,
             methodology_file_id=body.methodology_file_id,
+            template_file_id=body.template_file_id,
+            feedback_mode=body.feedback_mode,
         ),
     )
     return AssignmentDraft.model_validate(await queries.draft(teacher.user_id, assignment_id))
@@ -187,7 +192,9 @@ async def replace_draft(
             deadline_date=body.deadline_date,
             submission_format=body.submission_format,
             methodology_file_id=body.methodology_file_id,
+            template_file_id=body.template_file_id,
             open_pool_visible=body.open_pool_visible,
+            feedback_mode=body.feedback_mode,
             requirements=[RequirementInput(**r.model_dump()) for r in body.requirements],
             questions=[QuestionInput(**q.model_dump()) for q in body.questions],
             publish=body.publish,
@@ -392,3 +399,24 @@ async def approve_scenario(
     assignment_id: uuid.UUID, scenario_id: uuid.UUID, teacher: Teacher, drafts: Drafts
 ) -> Scenario:
     return Scenario.model_validate(await drafts.approve_scenario(teacher.user_id, assignment_id, scenario_id))
+
+
+Similarity = FromDishka[SimilarityService]
+
+
+@router.get(
+    "/assignments/{assignment_id}/similarity",
+    operation_id="getSimilarityReport",
+    summary="Пары похожих сдач с совпавшими фрагментами (шаблон исключён). Сигнал для защиты, не вывод",
+)
+async def get_similarity(assignment_id: uuid.UUID, teacher: Teacher, queries: Queries) -> SimilarityReport:
+    return SimilarityReport.model_validate(await queries.similarity(teacher.user_id, assignment_id))
+
+
+@router.post(
+    "/assignments/{assignment_id}/similarity/run",
+    operation_id="runSimilarity",
+    summary="«Запустить сравнение»: пересчитать сходство всех текущих сдач работы",
+)
+async def run_similarity(assignment_id: uuid.UUID, teacher: Teacher, similarity: Similarity) -> SimilarityRunResult:
+    return SimilarityRunResult(compared=await similarity.compute_assignment(teacher.user_id, assignment_id))

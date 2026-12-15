@@ -8,11 +8,13 @@ import { Input } from "@/shared/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/shared/ui/native-select";
 
 import type { LockableField, SubmissionFormat, TeachingLoad } from "../api/draft-api";
-import { SUBMISSION_FORMAT_LABELS, type BasicsValues } from "../model/basics-schema";
+import { FEEDBACK_MODE_LABELS, SUBMISSION_FORMAT_LABELS, type BasicsValues } from "../model/basics-schema";
 import { MethodologyField } from "./methodology-field";
+import { TemplateField } from "./template-field";
 
 const FORMAT_HINTS: Record<SubmissionFormat, string> = {
   github: "Агент разворачивает репозиторий на виртуальной машине",
+  archive: "Студент загружает проект с диска — агент запускает его на виртуальной машине",
   file: "Студент загружает работу одним файлом — агент работает с его содержимым",
 };
 
@@ -39,6 +41,7 @@ export function BasicsFields({
   const { register, control, setValue, formState } = form;
   const { errors } = formState;
   const disciplineId = useWatch({ control, name: "discipline_id" });
+  const submissionFormat = useWatch({ control, name: "submission_format" });
   const disciplines = teachingLoad?.disciplines ?? [];
   const groups = disciplines.find((d) => d.id === disciplineId)?.groups ?? [];
   const locked = (field: LockableField) => lockedFields.includes(field);
@@ -141,7 +144,7 @@ export function BasicsFields({
               Формат сдачи
             </span>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
-              {(["github", "file"] as const).map((format) => {
+              {(["github", "archive", "file"] as const).map((format) => {
                 const active = field.value === format;
                 return (
                   <button
@@ -179,6 +182,43 @@ export function BasicsFields({
 
       <Controller
         control={control}
+        name="feedback_mode"
+        render={({ field }) => (
+          <div role="radiogroup" aria-labelledby={id("feedback")} className="flex flex-col gap-2">
+            <span id={id("feedback")} className="text-[13px] font-medium">
+              Обратная связь студенту
+            </span>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
+              {(["manual", "auto"] as const).map((mode) => {
+                const active = field.value === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => field.onChange(mode)}
+                    className={cn(
+                      "cursor-pointer rounded-[12px] p-4 text-left text-sm text-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
+                      active
+                        ? "border-2 border-primary bg-primary-soft"
+                        : "border border-input bg-card hover:bg-muted",
+                    )}
+                  >
+                    <span className="block font-semibold">{FEEDBACK_MODE_LABELS[mode].title}</span>
+                    <span className="mt-1 block text-[13px] text-muted-foreground">
+                      {FEEDBACK_MODE_LABELS[mode].hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      />
+
+      <Controller
+        control={control}
         name="methodology"
         render={({ field, fieldState }) => (
           <MethodologyField
@@ -189,6 +229,16 @@ export function BasicsFields({
           />
         )}
       />
+
+      {submissionFormat !== "file" && (
+        <Controller
+          control={control}
+          name="template"
+          render={({ field, fieldState }) => (
+            <TemplateField value={field.value} onChange={field.onChange} invalidMessage={fieldState.error?.message} />
+          )}
+        />
+      )}
     </>
   );
 }

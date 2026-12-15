@@ -84,6 +84,7 @@ class SubmissionChatInput:
     text: str
     sandbox: SandboxAccess | None = None
     document: FileLink | None = None
+    submission_format: str = "github"
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +116,53 @@ class MemoryRuleData:
     discipline_id: uuid.UUID
     text: str
     source_ref: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileRequirement:
+    id: str
+    text: str
+    check_hint: str | None
+    sources: list[dict[str, Any]]
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileUpdateInput:
+    """Publication context for the agents' background profile update (docs/agents/prd.md, section 8)."""
+
+    teacher_id: uuid.UUID
+    discipline_id: uuid.UUID
+    assignment_id: uuid.UUID
+    version_id: uuid.UUID
+    version_number: int
+    session_id: str | None
+    requirements: list[ProfileRequirement]
+
+
+@dataclass(frozen=True, slots=True)
+class PreferenceConfirmationData:
+    assignment_id: str
+    discipline_id: str
+    version_id: str
+    version_number: int
+    message_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class PreferenceData:
+    id: str
+    scope: str
+    discipline_id: str | None
+    kind: str
+    statement: str
+    applies_when: str
+    action: str
+    state: str
+    state_reason: str | None
+    version: int
+    edited_by_teacher: bool
+    confirmations: list[PreferenceConfirmationData]
+    updated_at: datetime
 
 
 @dataclass(frozen=True, slots=True)

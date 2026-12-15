@@ -64,6 +64,13 @@ async def app_http_request(ctx: ToolContext, args: AppHttpRequestArgs) -> ToolRe
         body=args.body,
         timeout_s=args.timeout_s,
     )
+    if response.status == 0:
+        # curl got no HTTP response at all: the app is not reachable. That is a fact about the environment,
+        # not about the student's work, so the check must become `not_checked` instead of a failure.
+        raise ToolUnavailable(
+            f"Приложение не ответило на {args.method} {args.path}: нет HTTP-ответа (сервис не запущен или "
+            "слушает другой порт). Это сбой запуска, а не нарушение требования"
+        )
     body, masked_keys = mask_body(response.body)
     headers = {
         k.lower(): mask_text(v)

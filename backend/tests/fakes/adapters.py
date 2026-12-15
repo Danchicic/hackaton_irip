@@ -1,5 +1,6 @@
 """In-memory fakes of external interfaces for API tests."""
 
+import dataclasses
 import uuid
 from collections.abc import AsyncIterator
 from datetime import timedelta
@@ -13,6 +14,8 @@ from skillproof.application.dto.agents import (
     DocumentInspection,
     FileLink,
     MemoryRuleData,
+    PreferenceData,
+    ProfileUpdateInput,
     QuestionsGenerateInput,
     ReviewInput,
     SubmissionChatInput,
@@ -22,7 +25,7 @@ from skillproof.application.interfaces.code_hosting import CodeHostingChecker
 from skillproof.application.interfaces.events import EventPublisher
 from skillproof.application.interfaces.storage import FileStorage
 from skillproof.application.interfaces.tasks import TaskQueue
-from skillproof.domain.common.errors import ExternalServiceError
+from skillproof.domain.common.errors import ExternalServiceError, NotFoundError
 
 
 class InMemoryStorage(FileStorage):
@@ -76,6 +79,8 @@ class StubAgentClient(AgentClient):
         self.streamed: list[tuple[str, str]] = []
         self.review_result: AgentRunState | None = None
         self.runs: dict[str, AgentRunState] = {}
+        self.profile_updates: list[tuple[str, ProfileUpdateInput]] = []
+        self.preferences: dict[str, tuple[uuid.UUID, PreferenceData]] = {}
 
     def _down(self) -> ExternalServiceError:
         return ExternalServiceError("agents.unavailable", "stub")
@@ -150,6 +155,34 @@ class StubAgentClient(AgentClient):
 
     async def delete_memory_rule(self, rule_id: str, teacher_id: uuid.UUID, discipline_id: uuid.UUID) -> None:
         return None
+
+    async def start_profile_update(self, payload: ProfileUpdateInput, idempotency_key: str) -> str:
+        self.profile_updates.append((idempotency_key, payload))
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, idempotency_key))
+
+    async def list_preferences(self, teacher_id: uuid.UUID, discipline_ids: list[uuid.UUID]) -> list[PreferenceData]:
+        allowed = {str(d) for d in discipline_ids}
+        return [
+            p
+            for owner, p in self.preferences.values()
+            if owner == teacher_id and (p.scope == "general" or (p.discipline_id or "") in allowed)
+        ]
+
+    async def update_preference(
+        self, teacher_id: uuid.UUID, preference_id: str, changes: dict[str, str]
+    ) -> PreferenceData:
+        owner, current = self.preferences.get(preference_id, (None, None))
+        if owner != teacher_id or current is None:
+            raise NotFoundError("agents.not_found", "Объект в сервисе агентов не найден")
+        updated = dataclasses.replace(current, **changes, edited_by_teacher=True, version=current.version + 1)
+        self.preferences[preference_id] = (teacher_id, updated)
+        return updated
+
+    async def delete_preference(self, teacher_id: uuid.UUID, preference_id: str) -> None:
+        owner, _ = self.preferences.get(preference_id, (None, None))
+        if owner != teacher_id:
+            raise NotFoundError("agents.not_found", "Объект в сервисе агентов не найден")
+        del self.preferences[preference_id]
 
     async def inspect_document(self, document: FileLink) -> DocumentInspection:
         return DocumentInspection(page_count=1, text="")

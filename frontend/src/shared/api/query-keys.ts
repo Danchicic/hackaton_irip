@@ -30,6 +30,7 @@ export const queryKeys = {
     assignmentSubmissions: (id: string, params: ListParams = {}) =>
       ["teacher", "assignments", id, "submissions", params] as const,
     assignmentScenarios: (id: string) => ["teacher", "assignments", id, "scenarios"] as const,
+    assignmentSimilarity: (id: string) => ["teacher", "assignments", id, "similarity"] as const,
 
     submission: (sid: string) => ["teacher", "submissions", sid] as const,
     submissionAttempts: (sid: string) => ["teacher", "submissions", sid, "attempts"] as const,
@@ -38,6 +39,10 @@ export const queryKeys = {
       ["teacher", "submissions", sid, "individual-questions"] as const,
     submissionFeedback: (sid: string) => ["teacher", "submissions", sid, "feedback"] as const,
     submissionChat: (sid: string) => ["teacher", "submissions", sid, "chat"] as const,
+    submissionSourceFile: (sid: string, path: string, attemptId: string | null = null) =>
+      ["teacher", "submissions", sid, "source", path, attemptId] as const,
+    disciplineRules: (disciplineId: string) => ["teacher", "memory", disciplineId] as const,
+    preferences: () => ["teacher", "profile", "preferences"] as const,
   },
 
   student: {

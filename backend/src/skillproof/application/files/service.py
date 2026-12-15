@@ -9,6 +9,7 @@ import structlog
 from skillproof.application.dto.agents import FileLink
 from skillproof.application.dto.files import FileLimit, UploadedFileDTO
 from skillproof.application.files import sniff
+from skillproof.application.files.archive import ArchiveLimits, inspect_archive
 from skillproof.application.interfaces.agents import AgentClient
 from skillproof.application.interfaces.clock import Clock
 from skillproof.application.interfaces.queries import FileAccessQueries
@@ -35,7 +36,21 @@ DOWNLOAD_URL_TTL = timedelta(minutes=5)
 AGENT_URL_TTL = timedelta(hours=1)
 ORPHAN_AGE = timedelta(hours=24)
 DOCUMENT_TYPES = [sniff.PDF, sniff.DOCX, sniff.TXT]
-UPLOAD_ROLE = {FileKind.METHODOLOGY: Role.TEACHER, FileKind.SUBMISSION: Role.STUDENT}
+UPLOAD_ROLE = {
+    FileKind.METHODOLOGY: Role.TEACHER,
+    FileKind.TEMPLATE: Role.TEACHER,
+    FileKind.SUBMISSION: Role.STUDENT,
+    FileKind.PROJECT_ARCHIVE: Role.STUDENT,
+}
+ARCHIVE_KINDS = {FileKind.PROJECT_ARCHIVE, FileKind.TEMPLATE}
+
+
+def archive_limits(settings: Settings) -> ArchiveLimits:
+    return ArchiveLimits(
+        max_files=settings.max_archive_files,
+        max_unpacked_bytes=settings.max_archive_unpacked_mb * MB,
+        max_ratio=settings.max_archive_ratio,
+    )
 
 
 def bucket_for(kind: FileKind, settings: Settings) -> str:
@@ -76,6 +91,8 @@ class FileService:
         return [
             FileLimit(FileKind.METHODOLOGY, list(DOCUMENT_TYPES), documents, upload_max),
             FileLimit(FileKind.SUBMISSION, list(DOCUMENT_TYPES), documents, upload_max),
+            FileLimit(FileKind.PROJECT_ARCHIVE, [sniff.ZIP], [".zip"], upload_max),
+            FileLimit(FileKind.TEMPLATE, [sniff.ZIP], [".zip"], upload_max),
             FileLimit(FileKind.SUBMISSION_ARCHIVE, [sniff.ZIP], [".zip"], self._settings.max_repo_archive_mb * MB),
         ]
 
@@ -99,11 +116,19 @@ class FileService:
             raise PayloadTooLargeError("file.too_large", f"Файл больше {self._settings.max_upload_mb} МБ")
         if not data:
             raise ValidationError("file.empty", "Файл пуст", {"file": "empty"})
-        content_type = sniff.detect_document_type(data)
         name = safe_filename(filename)
-        if content_type is None or sniff.extension_of(name) not in sniff.EXTENSIONS[content_type]:
-            raise UnsupportedMediaTypeError("file.unsupported_type", "Допустимы PDF, DOCX и TXT")
         del declared_type  # the client-declared type is not trusted
+        if kind in ARCHIVE_KINDS:
+            if not data.startswith(b"PK\x03\x04") or sniff.extension_of(name) != ".zip":
+                raise UnsupportedMediaTypeError("file.unsupported_type", "Нужен архив ZIP")
+            # Structure, paths and sizes are checked before the archive is stored (and again before unpacking).
+            inspect_archive(data, archive_limits(self._settings))
+            content_type = sniff.ZIP
+        else:
+            detected = sniff.detect_document_type(data)
+            if detected is None or sniff.extension_of(name) not in sniff.EXTENSIONS[detected]:
+                raise UnsupportedMediaTypeError("file.unsupported_type", "Допустимы PDF, DOCX и TXT")
+            content_type = detected
 
         stored = StoredFile(
             id=new_id(),
@@ -118,10 +143,11 @@ class FileService:
         )
         stored.object_key = f"{kind.value}/{stored.id}{sniff.extension_of(name)}"
         await self._storage.put(stored.bucket, stored.object_key, data, content_type)
-        stored.page_count = await self._inspect_pages(stored)
+        if kind not in ARCHIVE_KINDS:
+            stored.page_count = await self._inspect_pages(stored)
         self._uow.files.add(stored)
         await self._uow.commit()
-        if stored.page_count is None:
+        if stored.page_count is None and kind not in ARCHIVE_KINDS:
             await self._tasks.enqueue(INSPECT_FILE, file_id=str(stored.id))
         logger.info("file_uploaded", file_id=str(stored.id), kind=kind.value, size_bytes=stored.size_bytes)
         return UploadedFileDTO(

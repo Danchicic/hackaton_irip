@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { apiPost, apiPut, queryKeys, type ApiRequestBody } from "@/shared/api";
+import { apiPatch, apiPost, apiPut, queryKeys, type ApiRequestBody } from "@/shared/api";
 
 export type GradeInput = ApiRequestBody<"/api/teacher/submissions/{submission_id}/grade", "put">;
 
@@ -68,5 +68,24 @@ export function useRerunReview(submissionId: string) {
     mutationFn: () =>
       apiPost("/api/teacher/submissions/{submission_id}/review/rerun", { path: { submission_id: submissionId } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.teacher.submission(submissionId) }),
+  });
+}
+
+export type IndividualQuestionPatch = ApiRequestBody<
+  "/api/teacher/submissions/{submission_id}/individual-questions/{question_id}",
+  "patch"
+>;
+
+/** Правка одного вопроса по работе: текст и/или видимость только этого вопроса студенту. */
+export function useUpdateIndividualQuestion(submissionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ questionId, body }: { questionId: string; body: IndividualQuestionPatch }) =>
+      apiPatch("/api/teacher/submissions/{submission_id}/individual-questions/{question_id}", {
+        path: { submission_id: submissionId, question_id: questionId },
+        body,
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.teacher.submissionIndividualQuestions(submissionId) }),
   });
 }

@@ -4,8 +4,9 @@ import posixpath
 import shlex
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
+from urllib.parse import urlsplit, urlunsplit
 
 import structlog
 
@@ -20,6 +21,7 @@ from skillproof.application.interfaces.sandbox import (
 )
 from skillproof.application.interfaces.security import TokenService
 from skillproof.application.interfaces.uow import UnitOfWork
+from skillproof.application.pipeline.compose import parse_compose_ps, published_ports
 from skillproof.config import Settings
 from skillproof.domain.common.errors import (
     AuthenticationError,
@@ -225,6 +227,7 @@ class SandboxGatewayService:
     ) -> SandboxHttpResponse:
         sandbox, ref = await self.authorize(token, sandbox_id)
         async with await self._provider.connect(ref) as box:
+            request = await self._with_app_port(box, ref, request)
             response = await box.http_request(request)
         logger.info(
             "sandbox_gateway_http",
@@ -250,6 +253,23 @@ class SandboxGatewayService:
             "sandbox_gateway_logs", sandbox_id=str(sandbox.id), agent_run_id=agent_run_id, exit_code=result.exit_code
         )
         return result.stdout + result.stderr
+
+    @staticmethod
+    async def _with_app_port(box: Sandbox, ref: SandboxRef, request: SandboxHttpRequest) -> SandboxHttpRequest:
+        """``/users`` without a port goes to the port the student's app publishes, not to port 80.
+
+        The agent does not know the port; the app declares it in ``docker-compose.yml``. An explicit port
+        (``:8080/users``) or an absolute URL is left as is.
+        """
+        parts = urlsplit(request.url)
+        if parts.hostname != "localhost" or parts.port is not None:
+            return request
+        ps = await box.exec(["docker", "compose", "ps", "--format", "json"], cwd=ref.workdir, timeout_s=30)
+        ports = published_ports(parse_compose_ps(ps.stdout))
+        if not ports or 80 in ports:
+            return request
+        url = urlunsplit((parts.scheme, f"localhost:{ports[0]}", parts.path, parts.query, parts.fragment))
+        return replace(request, url=url)
 
     @staticmethod
     def _inside(ref: SandboxRef, path: str) -> str:

@@ -1,0 +1,76 @@
+"""Create isolated synthetic accounts, disciplines and a group for one e2e run.
+
+Usage:  python3 e2e/seed/prepare.py [--run RUN_ID]
+Writes e2e/.runs/<RUN_ID>.json with logins/passwords and imports the structure into the running
+compose stack through `skillproof import` (idempotent). Nothing else in the database is touched.
+Assignments, submissions and rules are NOT created here: the stories create them in the UI.
+"""
+
+import argparse
+import json
+import subprocess
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PASSWORD = "e2e-Pass-2026"
+STUDENTS = ["s2", "s4a", "s4b", "s5", "s3a", "s3b", "s3c"]
+
+
+def build(run: str) -> dict:
+    group = f"E2E-{run}"
+    d_main = f"E2E Разработка API {run}"
+    d_other = f"E2E Контрольная дисциплина {run}"
+    teacher, teacher2 = f"e2e_t1_{run}", f"e2e_t2_{run}"
+    users = [
+        {"login": teacher, "role": "teacher", "full_name": f"Тестовый Преподаватель Первый {run}",
+         "short_name": "Преподаватель 1", "password": PASSWORD},
+        {"login": teacher2, "role": "teacher", "full_name": f"Тестовый Преподаватель Второй {run}",
+         "short_name": "Преподаватель 2", "password": PASSWORD},
+    ]
+    students = {}
+    for key in STUDENTS:
+        login = f"e2e_{key}_{run}"
+        students[key] = login
+        users.append({"login": login, "role": "student", "group": group,
+                      "full_name": f"Студент {key.upper()} {run}", "short_name": f"Студент {key.upper()}",
+                      "password": PASSWORD})
+    seed = {
+        "institutes": [{"code": "E2E", "name": "Институт синтетических данных",
+                        "courses": [{"number": 2, "groups": [group]}]}],
+        "disciplines": [d_main, d_other],
+        "semesters": [{"name": "Осенний семестр", "starts_on": "2026-09-01", "ends_on": "2027-01-31",
+                       "current": True}],
+        "users": users,
+        "teaching_load": [
+            {"teacher": teacher, "discipline": d_main, "groups": [group]},
+            {"teacher": teacher, "discipline": d_other, "groups": [group]},
+            # The second teacher teaches the same discipline: rules of teacher 1 must stay invisible to them.
+            {"teacher": teacher2, "discipline": d_main, "groups": [group]},
+        ],
+    }
+    meta = {"run": run, "password": PASSWORD, "group": group, "discipline_main": d_main,
+            "discipline_other": d_other, "teacher": teacher, "teacher2": teacher2, "students": students}
+    return seed, meta
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run", default=time.strftime("%m%d%H%M"))
+    parser.add_argument("--api-container", default="skillproof-api-1")
+    args = parser.parse_args()
+    seed, meta = build(args.run)
+    runs = ROOT / "e2e" / ".runs"
+    runs.mkdir(exist_ok=True)
+    yaml_path = runs / f"{args.run}.seed.yaml"
+    # JSON is valid YAML: no extra dependency needed.
+    yaml_path.write_text(json.dumps(seed, ensure_ascii=False, indent=1), encoding="utf-8")
+    subprocess.run(["docker", "cp", str(yaml_path), f"{args.api_container}:/tmp/e2e-seed.yaml"], check=True)
+    subprocess.run(["docker", "exec", args.api_container, "skillproof", "import", "--file", "/tmp/e2e-seed.yaml",
+                    "--skip-memory"], check=True)
+    (runs / f"{args.run}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(json.dumps(meta, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()

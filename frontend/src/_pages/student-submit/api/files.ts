@@ -7,10 +7,17 @@ export const fileLimitsQuery = () => ({
   staleTime: 60 * 60_000,
 });
 
-/** `POST /api/files` (`kind=submission`) с прогрессом загрузки 0–100. */
-export function uploadSubmissionFile(file: File, onProgress: (percent: number) => void, signal: AbortSignal) {
+export type SubmissionUploadKind = "submission" | "project_archive";
+
+/** `POST /api/files` (`kind=submission` — документ, `project_archive` — ZIP проекта) с прогрессом 0–100. */
+export function uploadSubmissionFile(
+  file: File,
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+  kind: SubmissionUploadKind = "submission",
+) {
   const body = new FormData();
-  body.append("kind", "submission");
+  body.append("kind", kind);
   body.append("file", file);
   return apiPost("/api/files", {
     body,

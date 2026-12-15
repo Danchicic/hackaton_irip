@@ -27,6 +27,7 @@ export function formatCount(count: number, forms: PluralForms): string {
 export const WORDS = {
   student: ["студент", "студента", "студентов"],
   work: ["работа", "работы", "работ"],
+  assignment: ["задание", "задания", "заданий"],
   item: ["пункт", "пункта", "пунктов"],
   day: ["день", "дня", "дней"],
   hour: ["час", "часа", "часов"],

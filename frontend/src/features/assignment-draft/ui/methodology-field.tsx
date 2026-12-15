@@ -62,6 +62,7 @@ export function MethodologyField({ value, onChange, variant = "wizard", invalidM
         content_type: file.content_type,
         size_bytes: file.size_bytes,
         page_count: file.page_count,
+        sha256: "",
       });
     },
     onError: (error) => setLocalError(getErrorMessage(error, DRAFT_ERROR_MESSAGES)),

@@ -25,6 +25,7 @@ import { GradeCard } from "./grade-card"
 import { MetricCards } from "./metric-cards"
 import { QuestionsTabs } from "./questions-tabs"
 import { RequirementsCard } from "./requirements-card"
+import { SourceViewerProvider } from "./source-viewer"
 import { SubmissionChat } from "./submission-chat"
 
 function SubmittedLine({ submission, timeZone }: { submission: TeacherSubmission; timeZone: string }) {
@@ -86,7 +87,7 @@ export function TeacherSubmissionPage({ submissionId }: { submissionId: string }
     <PageContainer className="max-w-[1200px]">
       <QueryState query={query} loading={<PageSkeleton />} errorTitle="Не удалось загрузить работу студента">
         {(submission) => (
-          <>
+          <SourceViewerProvider submissionId={submission.id}>
             <PageHeader
               breadcrumbs={[
                 { label: "Работы", href: routes.teacher.home() },
@@ -106,14 +107,14 @@ export function TeacherSubmissionPage({ submissionId }: { submissionId: string }
                   ]}
                 />
                 <RequirementsCard submission={submission} />
-                <QuestionsTabs submissionId={submission.id} />
+                <QuestionsTabs submission={submission} />
               </div>
               <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-6">
                 <GradeCard key={submission.grade?.graded_at ?? "new"} submission={submission} />
                 <SubmissionChat submission={submission} />
               </div>
             </div>
-          </>
+          </SourceViewerProvider>
         )}
       </QueryState>
       <BackButton href={assignmentHref} />

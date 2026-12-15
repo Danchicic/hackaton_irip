@@ -3369,6 +3369,202 @@
         }
       }
     },
+    "/api/teacher/assignments/{assignment_id}/similarity": {
+      "get": {
+        "tags": [
+          "teacher-assignments"
+        ],
+        "summary": "Пары похожих сдач с совпавшими фрагментами (шаблон исключён). Сигнал для защиты, не вывод",
+        "operationId": "getSimilarityReport",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teacher/assignments/{assignment_id}/similarity/run": {
+      "post": {
+        "tags": [
+          "teacher-assignments"
+        ],
+        "summary": "«Запустить сравнение»: пересчитать сходство всех текущих сдач работы",
+        "operationId": "runSimilarity",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarityRunResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/teacher/submissions/{submission_id}": {
       "get": {
         "tags": [
@@ -5216,6 +5412,526 @@
         }
       }
     },
+    "/api/teacher/profile/preferences": {
+      "get": {
+        "tags": [
+          "teacher-submissions"
+        ],
+        "summary": "Предпочтения из профиля",
+        "operationId": "listPreferences",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferenceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/teacher/profile/preferences/{preference_id}": {
+      "patch": {
+        "tags": [
+          "teacher-submissions"
+        ],
+        "summary": "Исправить предпочтение",
+        "operationId": "updatePreference",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "preference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Preference Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferencePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "teacher-submissions"
+        ],
+        "summary": "Удалить предпочтение: оно перестаёт влиять на новые черновики",
+        "operationId": "deletePreference",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "preference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Preference Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teacher/submissions/{submission_id}/source/tree": {
+      "get": {
+        "tags": [
+          "teacher-submissions"
+        ],
+        "summary": "Файлы проверенной версии работы (текущая попытка или `attempt_id`)",
+        "operationId": "getSubmissionSourceTree",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Submission Id"
+            }
+          },
+          {
+            "name": "attempt_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceTree"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teacher/submissions/{submission_id}/source/file": {
+      "get": {
+        "tags": [
+          "teacher-submissions"
+        ],
+        "summary": "Текст файла проверенной версии — для перехода от подтверждения к коду",
+        "operationId": "getSubmissionSourceFile",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Submission Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          },
+          {
+            "name": "attempt_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/student/disciplines": {
       "get": {
         "tags": [
@@ -6044,6 +6760,23 @@
               }
             ],
             "title": "Methodology File Id"
+          },
+          "template_file_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template File Id",
+            "description": "ZIP стартового кода (`kind=template`)"
+          },
+          "feedback_mode": {
+            "$ref": "#/components/schemas/FeedbackMode",
+            "default": "manual"
           }
         },
         "additionalProperties": false,
@@ -6111,12 +6844,24 @@
               }
             ]
           },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Стартовый код (ZIP), исключается при сравнении сдач"
+          },
           "open_pool_visible": {
             "type": "boolean",
             "title": "Open Pool Visible"
           },
           "feedback_mode": {
-            "$ref": "#/components/schemas/FeedbackMode"
+            "$ref": "#/components/schemas/FeedbackMode",
+            "description": "`auto` — студент сразу видит ограниченные замечания автопроверки; `manual` — замечания и вопросы видны после публикации преподавателем"
           },
           "requirements": {
             "items": {
@@ -6178,6 +6923,7 @@
           "deadline_date",
           "submission_format",
           "methodology",
+          "template",
           "open_pool_visible",
           "feedback_mode",
           "requirements",
@@ -6524,7 +7270,7 @@
                 "type": "null"
               }
             ],
-            "description": "Файл работы (формат «файл»)"
+            "description": "Загруженный файл работы: документ или исходный ZIP проекта"
           },
           "archive": {
             "anyOf": [
@@ -6535,7 +7281,7 @@
                 "type": "null"
               }
             ],
-            "description": "Архив проверенного коммита (формат GitHub)"
+            "description": "Проверяемый снимок исходников: архив коммита (GitHub) или нормализованный ZIP (`archive`)"
           }
         },
         "type": "object",
@@ -6574,7 +7320,7 @@
           },
           "kind": {
             "$ref": "#/components/schemas/FileKind",
-            "description": "`methodology` или `submission`"
+            "description": "`methodology`, `template` (ZIP стартового кода), `submission` (документ) или `project_archive` (ZIP проекта)"
           }
         },
         "type": "object",
@@ -6932,6 +7678,19 @@
             "title": "Methodology File Id",
             "description": "`null` — убрать методичку"
           },
+          "template_file_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template File Id",
+            "description": "`null` — убрать стартовый код"
+          },
           "open_pool_visible": {
             "anyOf": [
               {
@@ -6942,6 +7701,16 @@
               }
             ],
             "title": "Open Pool Visible"
+          },
+          "feedback_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -6986,9 +7755,25 @@
             ],
             "title": "Methodology File Id"
           },
+          "template_file_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template File Id"
+          },
           "open_pool_visible": {
             "type": "boolean",
             "title": "Open Pool Visible"
+          },
+          "feedback_mode": {
+            "$ref": "#/components/schemas/FeedbackMode",
+            "default": "manual"
           },
           "requirements": {
             "items": {
@@ -7234,6 +8019,11 @@
             ],
             "title": "Page Count",
             "description": "Число страниц; `null`, пока не известно"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256",
+            "description": "SHA-256 содержимого; для архива работы — идентификатор версии исходников"
           }
         },
         "type": "object",
@@ -7242,7 +8032,8 @@
           "original_name",
           "content_type",
           "size_bytes",
-          "page_count"
+          "page_count",
+          "sha256"
         ],
         "title": "FileInfo"
       },
@@ -7252,6 +8043,8 @@
           "methodology",
           "submission",
           "submission_archive",
+          "project_archive",
+          "template",
           "pipeline_log"
         ],
         "title": "FileKind"
@@ -7938,6 +8731,235 @@
         ],
         "title": "PipelineStage"
       },
+      "Preference": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "general",
+              "subject"
+            ],
+            "title": "Scope"
+          },
+          "discipline_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discipline Id"
+          },
+          "discipline_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discipline Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "formulation",
+              "verification"
+            ],
+            "title": "Kind"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "applies_when": {
+            "type": "string",
+            "title": "Applies When"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "active",
+              "suspended"
+            ],
+            "title": "State"
+          },
+          "state_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Reason"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "edited_by_teacher": {
+            "type": "boolean",
+            "title": "Edited By Teacher"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "basis": {
+            "items": {
+              "$ref": "#/components/schemas/PreferenceBasis"
+            },
+            "type": "array",
+            "title": "Basis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scope",
+          "discipline_id",
+          "discipline_name",
+          "kind",
+          "statement",
+          "applies_when",
+          "action",
+          "state",
+          "state_reason",
+          "version",
+          "edited_by_teacher",
+          "updated_at",
+          "basis"
+        ],
+        "title": "Preference",
+        "description": "Preference inferred from the teacher's chats; `basis` lists the assignments that confirm it."
+      },
+      "PreferenceBasis": {
+        "properties": {
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          },
+          "assignment_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Title"
+          },
+          "discipline_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discipline Name"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "assignment_title",
+          "discipline_name",
+          "version_number"
+        ],
+        "title": "PreferenceBasis"
+      },
+      "PreferenceList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Preference"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PreferenceList"
+      },
+      "PreferencePatch": {
+        "properties": {
+          "statement": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement"
+          },
+          "applies_when": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies When"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PreferencePatch"
+      },
       "ProblemDetails": {
         "properties": {
           "type": {
@@ -8576,7 +9598,8 @@
               "methodology",
               "memory",
               "chat",
-              "manual"
+              "manual",
+              "profile"
             ],
             "title": "Kind"
           },
@@ -8816,6 +9839,57 @@
         ],
         "title": "Scenario"
       },
+      "ScenarioCheck": {
+        "properties": {
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequirementResultStatus"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
+          "evidence": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "title",
+          "status",
+          "explanation",
+          "evidence"
+        ],
+        "title": "ScenarioCheck"
+      },
       "ScenarioList": {
         "properties": {
           "items": {
@@ -8871,6 +9945,27 @@
         ],
         "title": "SemesterInfo"
       },
+      "SimilarityFragment": {
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/SimilarityPlace"
+          },
+          "b": {
+            "$ref": "#/components/schemas/SimilarityPlace"
+          },
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "a",
+          "b",
+          "tokens"
+        ],
+        "title": "SimilarityFragment"
+      },
       "SimilarityLevel": {
         "type": "string",
         "enum": [
@@ -8879,6 +9974,214 @@
           "high"
         ],
         "title": "SimilarityLevel"
+      },
+      "SimilarityPair": {
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/SimilaritySide"
+          },
+          "b": {
+            "$ref": "#/components/schemas/SimilaritySide"
+          },
+          "percent": {
+            "type": "integer",
+            "title": "Percent",
+            "description": "Доля собственного кода (без шаблона), совпавшего с другой работой"
+          },
+          "level": {
+            "$ref": "#/components/schemas/SimilarityLevel"
+          },
+          "fragments": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarityFragment"
+            },
+            "type": "array",
+            "title": "Fragments",
+            "description": "Совпавшие фрагменты: файл и строки в обеих версиях"
+          }
+        },
+        "type": "object",
+        "required": [
+          "a",
+          "b",
+          "percent",
+          "level",
+          "fragments"
+        ],
+        "title": "SimilarityPair"
+      },
+      "SimilarityPlace": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "start",
+          "end"
+        ],
+        "title": "SimilarityPlace"
+      },
+      "SimilarityReport": {
+        "properties": {
+          "template_excluded": {
+            "type": "boolean",
+            "title": "Template Excluded",
+            "description": "Шаблон преподавателя задан и исключён из сравнения"
+          },
+          "compared": {
+            "type": "integer",
+            "title": "Compared",
+            "description": "Сколько текущих сдач уже сравнено"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarityPair"
+            },
+            "type": "array",
+            "title": "Pairs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_excluded",
+          "compared",
+          "pairs"
+        ],
+        "title": "SimilarityReport"
+      },
+      "SimilarityRunResult": {
+        "properties": {
+          "compared": {
+            "type": "integer",
+            "title": "Compared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "compared"
+        ],
+        "title": "SimilarityRunResult"
+      },
+      "SimilaritySide": {
+        "properties": {
+          "submission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Submission Id"
+          },
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attempt Id"
+          },
+          "student": {
+            "$ref": "#/components/schemas/StudentRef"
+          }
+        },
+        "type": "object",
+        "required": [
+          "submission_id",
+          "attempt_id",
+          "student"
+        ],
+        "title": "SimilaritySide"
+      },
+      "SourceFile": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SourceVersion"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "Текст файла (UTF-8); пусто для бинарного"
+          },
+          "total_lines": {
+            "type": "integer",
+            "title": "Total Lines"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "Файл обрезан до 512 КБ"
+          },
+          "binary": {
+            "type": "boolean",
+            "title": "Binary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "path",
+          "content",
+          "total_lines",
+          "truncated",
+          "binary"
+        ],
+        "title": "SourceFile"
+      },
+      "SourceTree": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SourceVersion"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "Пути файлов проверенной версии"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "files"
+        ],
+        "title": "SourceTree"
+      },
+      "SourceVersion": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attempt Id"
+          },
+          "attempt_number": {
+            "type": "integer",
+            "title": "Attempt Number"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Коммит проверенной версии или `sha256:<архив>` для ZIP"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "attempt_number",
+          "version"
+        ],
+        "title": "SourceVersion"
       },
       "StageCode": {
         "type": "string",
@@ -9153,7 +10456,7 @@
                 "type": "null"
               }
             ],
-            "description": "Архив проверенного коммита; `null`, пока клонирование не прошло"
+            "description": "Проверяемый снимок исходников (архив коммита GitHub или нормализованный ZIP); `null`, пока этап получения исходников не прошёл"
           }
         },
         "type": "object",
@@ -9571,6 +10874,7 @@
           "deploying",
           "deploy_failed",
           "reviewing",
+          "checked",
           "graded"
         ],
         "title": "StudentWorkStatus",
@@ -9647,6 +10951,7 @@
         "type": "string",
         "enum": [
           "github",
+          "archive",
           "file"
         ],
         "title": "SubmissionFormat"
@@ -9780,6 +11085,9 @@
             "type": "boolean",
             "title": "Open Pool Visible"
           },
+          "feedback_mode": {
+            "$ref": "#/components/schemas/FeedbackMode"
+          },
           "methodology": {
             "anyOf": [
               {
@@ -9789,6 +11097,30 @@
                 "type": "null"
               }
             ]
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id",
+            "description": "Опубликованная версия задания"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/Requirement"
+            },
+            "type": "array",
+            "title": "Requirements",
+            "description": "Требования опубликованной версии с источниками"
           },
           "counters": {
             "$ref": "#/components/schemas/AssignmentCounters"
@@ -9807,7 +11139,11 @@
           "version_number",
           "has_draft",
           "open_pool_visible",
+          "feedback_mode",
           "methodology",
+          "template",
+          "version_id",
+          "requirements",
           "counters"
         ],
         "title": "TeacherAssignmentDetail"
@@ -10007,6 +11343,14 @@
                 "type": "null"
               }
             ]
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioCheck"
+            },
+            "type": "array",
+            "title": "Scenarios",
+            "description": "Утверждённые сценарии проверок, выполненные в последней проверке (только преподавателю)"
           }
         },
         "type": "object",
@@ -10021,7 +11365,8 @@
           "requirements",
           "sandbox_status",
           "chat_id",
-          "grade"
+          "grade",
+          "scenarios"
         ],
         "title": "TeacherSubmission"
       },

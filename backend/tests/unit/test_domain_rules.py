@@ -132,7 +132,8 @@ def test_submission_after_deadline_only_as_resubmission() -> None:
 def test_student_status() -> None:
     assert submission_rules.student_status(None, False) is StudentWorkStatus.NOT_SUBMITTED
     assert submission_rules.student_status(AttemptStatus.DEPLOY_FAILED, False) is StudentWorkStatus.DEPLOY_FAILED
-    assert submission_rules.student_status(AttemptStatus.REVIEWED, False) is StudentWorkStatus.REVIEWING
+    assert submission_rules.student_status(AttemptStatus.REVIEWING, False) is StudentWorkStatus.REVIEWING
+    assert submission_rules.student_status(AttemptStatus.REVIEWED, False) is StudentWorkStatus.CHECKED
     assert submission_rules.student_status(AttemptStatus.REVIEWED, True) is StudentWorkStatus.GRADED
 
 

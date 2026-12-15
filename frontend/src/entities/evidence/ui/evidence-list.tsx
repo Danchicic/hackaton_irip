@@ -7,13 +7,15 @@ type EvidenceListProps = {
   /** Подпись над списком. Факты визуально отделены от выводов ИИ (`docs/frontend/prd.md`, раздел 8). */
   title?: React.ReactNode
   className?: string
+  /** Открыть файл подтверждения в коде проверенной версии (ссылка `path:12-20`). */
+  onOpenFile?: (ref: string) => void
 }
 
 /**
  * Подтверждения от инструментов: тип источника, ссылка моноширинным шрифтом
  * и фрагмент (вывод теста, строки кода, журнал) в тёмном код-блоке.
  */
-function EvidenceList({ items, title = "Факты от инструментов", className }: EvidenceListProps) {
+function EvidenceList({ items, title = "Факты от инструментов", className, onOpenFile }: EvidenceListProps) {
   if (items.length === 0) return null
   return (
     <div data-slot="evidence-list" className={cn("flex flex-col gap-2", className)}>
@@ -27,7 +29,18 @@ function EvidenceList({ items, title = "Факты от инструментов
                 <span className="flex-none font-semibold text-muted-foreground">
                   {EVIDENCE_KIND_LABEL[item.kind]}
                 </span>
-                {ref && <span className="min-w-0 font-mono break-all text-foreground">{ref}</span>}
+                {ref && onOpenFile && item.kind === "file" && typeof item.ref === "string" ? (
+                  <button
+                    type="button"
+                    title="Открыть в коде проверенной версии"
+                    onClick={() => onOpenFile(item.ref as string)}
+                    className="min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-mono break-all text-primary hover:underline focus-visible:underline"
+                  >
+                    {ref}
+                  </button>
+                ) : (
+                  ref && <span className="min-w-0 font-mono break-all text-foreground">{ref}</span>
+                )}
               </div>
               {item.excerpt && (
                 <pre className="mt-1 mb-0 max-h-48 overflow-auto rounded-md bg-code px-3 py-2 font-mono text-xs leading-normal whitespace-pre-wrap text-code-foreground">

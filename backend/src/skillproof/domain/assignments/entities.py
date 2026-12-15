@@ -9,7 +9,13 @@ from skillproof.domain.common.ids import new_id
 
 class SubmissionFormat(StrEnum):
     GITHUB = "github"
+    ARCHIVE = "archive"  # ZIP of the project uploaded from disk; deployed like a repository
     FILE = "file"
+
+    @property
+    def is_code(self) -> bool:
+        """The work is a runnable project: it goes through the pipeline and gets a sandbox."""
+        return self is not SubmissionFormat.FILE
 
 
 class VersionStatus(StrEnum):
@@ -38,6 +44,7 @@ class RequirementSourceKind(StrEnum):
     MEMORY = "memory"
     CHAT = "chat"
     MANUAL = "manual"
+    PROFILE = "profile"  # inferred teacher preference, ref "preference:<id>@<version>"
 
 
 class ScenarioStatus(StrEnum):
@@ -86,6 +93,7 @@ class AssignmentVersion:
     submission_format: SubmissionFormat
     status: VersionStatus = VersionStatus.DRAFT
     methodology_file_id: uuid.UUID | None = None
+    template_file_id: uuid.UUID | None = None  # starter code (ZIP) excluded when comparing submissions
     open_pool_visible: bool = True
     feedback_mode: FeedbackMode = FeedbackMode.MANUAL
     published_at: datetime | None = None

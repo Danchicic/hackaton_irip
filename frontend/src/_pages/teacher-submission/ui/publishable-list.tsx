@@ -10,6 +10,10 @@ export type PublishableItem = {
   /** Серая строка под текстом: «Основание: …», «Требование: …». */
   notes: string[]
   visible: boolean
+  /** Под текстом пункта: подтверждения, форма правки. */
+  extra?: React.ReactNode
+  /** Справа от пункта: действия только с этим пунктом. */
+  actions?: React.ReactNode
 }
 
 type PublishableListProps = {
@@ -61,14 +65,16 @@ export function PublishableList({ items, hints, noun, onToggle, pending, empty, 
             {items.map((item, index) => (
               <li key={item.id} className="flex gap-3 border-b border-border-subtle py-3 last:border-b-0">
                 <span className="w-4 flex-none text-[13px] text-muted-foreground">{index + 1}</span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="whitespace-pre-line">{item.text}</div>
                   {item.notes.map((note) => (
                     <div key={note} className="mt-0.5 text-xs text-muted-foreground">
                       {note}
                     </div>
                   ))}
+                  {item.extra}
                 </div>
+                {item.actions && <div className="flex flex-none items-start gap-1">{item.actions}</div>}
               </li>
             ))}
           </ol>

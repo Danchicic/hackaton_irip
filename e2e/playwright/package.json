@@ -1,0 +1,16 @@
+{
+  "name": "skillproof-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:stories": "playwright test tests/story-*",
+    "test:memory": "playwright test tests/memory.spec.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

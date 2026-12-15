@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { mockHttp, reply } from "@/shared/lib/test/mock-http";
 import { renderWithClient } from "@/shared/lib/test/render";
@@ -23,7 +24,47 @@ const detail = {
   has_draft: false,
   open_pool_visible: true,
   methodology: null,
+  template: null,
+  feedback_mode: "manual",
+  version_id: "v1",
+  requirements: [
+    {
+      id: "r1",
+      position: 1,
+      text: "Ответы API не содержат хеш пароля",
+      check_hint: null,
+      sources: [{ kind: "memory", ref: "m1", label: "Правило дисциплины: «Не отдавать хеш пароля»" }],
+      updated_by: "agent",
+      updated_at: "2026-12-01T10:00:00Z",
+    },
+  ],
   counters: { submitted: 2, total_students: 3, awaiting_grade: 1, graded: 1 },
+};
+
+const side = (n: string) => ({ submission_id: `sub-${n}`, attempt_id: `at-${n}`, student: { id: n, full_name: n } });
+const similarity = {
+  template_excluded: true,
+  compared: 3,
+  pairs: [
+    {
+      a: side("Алексеев Дмитрий"),
+      b: side("Власов Игорь"),
+      percent: 100,
+      level: "high",
+      fragments: [{ a: { path: "solution.py", start: 5, end: 14 }, b: { path: "solution.py", start: 5, end: 14 }, tokens: 60 }],
+    },
+  ],
+};
+
+const scenario = {
+  id: "sc1",
+  title: "Повторная регистрация",
+  conditions: "Приложение запущено",
+  steps: ["POST /register", "POST /register с тем же email"],
+  expected: "409",
+  evidence_ids: [],
+  status: "draft",
+  created_at: "2026-12-10T10:00:00Z",
 };
 
 const row = (name: string, extra: Record<string, unknown>) => ({
@@ -48,6 +89,20 @@ describe("TeacherAssignmentPage", () => {
   it("renders counters and the student table", async () => {
     server = mockHttp((req) => {
       if (req.url === `/teacher/assignments/${AID}`) return reply(200, detail);
+      if (req.url === `/teacher/assignments/${AID}/scenarios`) return reply(200, { items: [scenario] });
+      if (req.url === `/teacher/assignments/${AID}/similarity`) return reply(200, similarity);
+      if (req.url === `/teacher/assignments/${AID}/similarity/run`) return reply(200, { compared: 3 });
+      if (req.url.endsWith("/source/file"))
+        return reply(200, {
+          source: { attempt_id: "x", attempt_number: 1, version: "sha256:abc" },
+          path: "solution.py",
+          content: Array.from({ length: 16 }, (_, i) => `code ${i + 1}`).join("\n"),
+          total_lines: 16,
+          truncated: false,
+          binary: false,
+        });
+      if (req.url === `/teacher/assignments/${AID}/scenarios/sc1/approve` && req.method === "POST")
+        return reply(200, { ...scenario, status: "approved" });
       if (req.url === `/teacher/assignments/${AID}/submissions`)
         return reply(200, {
           total: 3,
@@ -78,5 +133,25 @@ describe("TeacherAssignmentPage", () => {
     const ershova = screen.getByText("Ершова Полина").closest("tr")!;
     expect(within(ershova).getByText("Не сдано")).toBeInTheDocument();
     expect(within(ershova).queryByRole("link")).toBeNull();
+
+    const criteria = screen.getByRole("heading", { name: "Критерии проверки" }).closest("section")!;
+    expect(within(criteria).getByText("Источник: Правило дисциплины: «Не отдавать хеш пароля»")).toBeInTheDocument();
+
+    const checks = (await screen.findByRole("heading", { name: "Сохранённые проверки" })).closest("section")!;
+    expect(within(checks).getByText("Черновик")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(checks).getByRole("button", { name: "Утвердить проверку «Повторная регистрация»" }));
+
+    const sim = screen.getByRole("heading", { name: "Сходство работ" }).closest("section")!;
+    expect(within(sim).getByText(/Код из шаблона преподавателя исключён/)).toBeInTheDocument();
+    expect(within(sim).getByText(/не вывод о списывании/)).toBeInTheDocument();
+    expect(within(sim).getByText("100 % · Высокое")).toBeInTheDocument();
+    await user.click(within(sim).getByRole("button", { name: "Запустить сравнение" }));
+    expect(server!.calls.some((c) => c.method === "POST" && c.url.endsWith("/similarity/run"))).toBe(true);
+    await user.click(within(sim).getByRole("button", { name: "Сравнить фрагменты: Алексеев Дмитрий и Власов Игорь" }));
+    expect(await screen.findAllByText(/solution\.py/)).not.toHaveLength(0);
+    expect((await screen.findAllByText("code 5"))[0].closest("tr")).toHaveAttribute("data-marked", "true");
+    expect(screen.getAllByText("code 3")[0].closest("tr")).not.toHaveAttribute("data-marked");
+    expect(server!.calls.some((c) => c.method === "POST" && c.url.endsWith("/scenarios/sc1/approve"))).toBe(true);
   });
 });

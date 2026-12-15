@@ -55,6 +55,7 @@ describe("BasicsStep (wizard step 1)", () => {
 
     await fill(user);
     await user.click(screen.getByRole("button", { name: /^Файл/ }));
+    await user.click(screen.getByRole("radio", { name: /Автоматическая ограниченная/ }));
     await user.click(screen.getByRole("button", { name: "Далее" }));
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/teacher/assignments/new?step=2&id=new-1"));
@@ -65,8 +66,26 @@ describe("BasicsStep (wizard step 1)", () => {
       group_id: "g-ikbo2",
       deadline_date: "2026-12-18",
       submission_format: "file",
+      feedback_mode: "auto",
       methodology_file_id: null,
+      template_file_id: null,
     });
+  });
+
+  it("offers a ZIP project format with an optional starter code", async () => {
+    server = mockHttp((req) => {
+      if (req.url === "/teacher/teaching-load") return reply(200, TEACHING_LOAD);
+      if (req.url === "/files/limits") return reply(200, LIMITS);
+      return reply(404);
+    });
+    const user = userEvent.setup();
+    renderWithClient(<BasicsStep draft={null} />);
+    expect(screen.queryByRole("button", { name: /Загрузить стартовый код/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Файл/ }));
+    expect(screen.queryByRole("button", { name: /Загрузить стартовый код/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /ZIP-архив проекта/ }));
+    expect(screen.getByRole("button", { name: /ZIP-архив проекта/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Загрузить стартовый код/ })).toBeInTheDocument();
   });
 
   it("shows server field errors next to the fields", async () => {

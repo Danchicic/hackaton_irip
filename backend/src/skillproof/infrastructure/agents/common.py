@@ -9,6 +9,9 @@ from skillproof.application.dto.agents import (
     DraftSnapshot,
     FileLink,
     MemoryRuleData,
+    PreferenceConfirmationData,
+    PreferenceData,
+    ProfileUpdateInput,
     SandboxAccess,
 )
 from skillproof.domain.reviews.entities import RunStatus
@@ -86,6 +89,47 @@ def memory_rule(raw: dict[str, Any]) -> MemoryRuleData:
         discipline_id=uuid.UUID(str(raw["discipline_id"])),
         text=str(raw.get("text") or ""),
         source_ref=raw.get("source_ref"),
+    )
+
+
+def profile_update_body(payload: ProfileUpdateInput) -> dict[str, Any]:
+    return {
+        "teacher_id": str(payload.teacher_id),
+        "discipline_id": str(payload.discipline_id),
+        "assignment_id": str(payload.assignment_id),
+        "version_id": str(payload.version_id),
+        "version_number": payload.version_number,
+        "session_id": payload.session_id,
+        "requirements": [
+            {"id": r.id, "text": r.text, "check_hint": r.check_hint, "sources": r.sources} for r in payload.requirements
+        ],
+    }
+
+
+def preference(raw: dict[str, Any]) -> PreferenceData:
+    return PreferenceData(
+        id=str(raw["id"]),
+        scope=str(raw["scope"]),
+        discipline_id=raw.get("discipline_id"),
+        kind=str(raw.get("kind") or "verification"),
+        statement=str(raw.get("statement") or ""),
+        applies_when=str(raw.get("applies_when") or ""),
+        action=str(raw.get("action") or ""),
+        state=str(raw.get("state") or "observed"),
+        state_reason=raw.get("state_reason"),
+        version=int(raw.get("version") or 1),
+        edited_by_teacher=bool(raw.get("edited_by_teacher")),
+        confirmations=[
+            PreferenceConfirmationData(
+                assignment_id=str(c["assignment_id"]),
+                discipline_id=str(c["discipline_id"]),
+                version_id=str(c["version_id"]),
+                version_number=int(c.get("version_number") or 0),
+                message_count=int(c.get("message_count") or 0),
+            )
+            for c in raw.get("confirmations", [])
+        ],
+        updated_at=datetime.fromisoformat(str(raw["updated_at"])),
     )
 
 

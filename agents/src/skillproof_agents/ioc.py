@@ -5,6 +5,7 @@ from typing import Any
 
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.store.base import BaseStore
 from qdrant_client import AsyncQdrantClient
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -15,11 +16,13 @@ from skillproof_agents.application.interfaces.clock import Clock, SystemClock
 from skillproof_agents.application.interfaces.events import RunEventBus
 from skillproof_agents.application.interfaces.journal import ToolJournal
 from skillproof_agents.application.interfaces.llm import ChatModelFactory, EmbeddingModel
+from skillproof_agents.application.interfaces.locks import ProfileLock
 from skillproof_agents.application.interfaces.memory_index import MemoryIndex
 from skillproof_agents.application.interfaces.queue import RunQueue
 from skillproof_agents.application.interfaces.sandbox import SandboxClientFactory
 from skillproof_agents.application.interfaces.uow import UnitOfWorkFactory
 from skillproof_agents.application.memory.service import MemoryService
+from skillproof_agents.application.profile.service import ProfileService
 from skillproof_agents.application.reviews.processor import ReviewProcessor
 from skillproof_agents.application.reviews.service import ReviewService
 from skillproof_agents.application.runs.journal import UowToolJournal
@@ -27,7 +30,8 @@ from skillproof_agents.application.runs.runtime import GraphRuntime, RunLimits
 from skillproof_agents.application.runs.service import RunService
 from skillproof_agents.application.tools.base import ToolSettings
 from skillproof_agents.config import Settings
-from skillproof_agents.infrastructure.checkpointer import postgres_checkpointer
+from skillproof_agents.infrastructure.checkpointer import postgres_checkpointer, postgres_store
+from skillproof_agents.infrastructure.db.locks import PostgresProfileLock
 from skillproof_agents.infrastructure.db.queue import PostgresRunQueue
 from skillproof_agents.infrastructure.db.session import create_engine, create_session_factory
 from skillproof_agents.infrastructure.db.uow import SqlUnitOfWorkFactory
@@ -82,6 +86,15 @@ class InfrastructureProvider(Provider):
     async def checkpointer(self, settings: Settings) -> AsyncIterator[BaseCheckpointSaver[Any]]:
         async with postgres_checkpointer(settings.database_url) as saver:
             yield saver
+
+    @provide
+    async def profile_store(self, settings: Settings) -> AsyncIterator[BaseStore]:
+        async with postgres_store(settings.database_url) as store:
+            yield store
+
+    @provide
+    def profile_lock(self, engine: AsyncEngine) -> ProfileLock:
+        return PostgresProfileLock(engine)
 
     @provide
     def chat_models(self, settings: Settings) -> ChatModelFactory:
@@ -150,6 +163,7 @@ class ApplicationProvider(Provider):
         uow: UnitOfWorkFactory,
         models: ChatModelFactory,
         checkpointer: BaseCheckpointSaver[Any],
+        store: BaseStore,
         journal: ToolJournal,
         documents: DocumentService,
         memory: MemoryService,
@@ -161,6 +175,7 @@ class ApplicationProvider(Provider):
             uow_factory=uow,
             models=models,
             checkpointer=checkpointer,
+            store=store,
             journal=journal,
             documents=documents,
             memory=memory,
@@ -194,8 +209,29 @@ class ApplicationProvider(Provider):
         return ReviewService(runs)
 
     @provide
-    def review_processor(self, runtime: GraphRuntime) -> ReviewProcessor:
-        return ReviewProcessor(runtime)
+    def profile(
+        self,
+        settings: Settings,
+        uow: UnitOfWorkFactory,
+        runs: RunService,
+        store: BaseStore,
+        lock: ProfileLock,
+        models: ChatModelFactory,
+        clock: Clock,
+    ) -> ProfileService:
+        return ProfileService(
+            uow=uow,
+            runs=runs,
+            store=store,
+            lock=lock,
+            models=models,
+            clock=clock,
+            token_budget=settings.token_budget_per_run,
+        )
+
+    @provide
+    def review_processor(self, runtime: GraphRuntime, profile: ProfileService) -> ReviewProcessor:
+        return ReviewProcessor(runtime, profile)
 
 
 def limits_from(settings: Settings) -> RunLimits:

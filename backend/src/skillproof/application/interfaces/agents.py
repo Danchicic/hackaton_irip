@@ -10,6 +10,8 @@ from skillproof.application.dto.agents import (
     DocumentInspection,
     FileLink,
     MemoryRuleData,
+    PreferenceData,
+    ProfileUpdateInput,
     QuestionsGenerateInput,
     ReviewInput,
     SubmissionChatInput,
@@ -80,6 +82,23 @@ class AgentClient(ABC):
 
     @abstractmethod
     async def delete_memory_rule(self, rule_id: str, teacher_id: uuid.UUID, discipline_id: uuid.UUID) -> None: ...
+
+    @abstractmethod
+    async def start_profile_update(self, payload: ProfileUpdateInput, idempotency_key: str) -> str:
+        """POST /profile/updates: queued background run; returns run_id."""
+
+    @abstractmethod
+    async def list_preferences(
+        self, teacher_id: uuid.UUID, discipline_ids: list[uuid.UUID]
+    ) -> list[PreferenceData]: ...
+
+    @abstractmethod
+    async def update_preference(
+        self, teacher_id: uuid.UUID, preference_id: str, changes: dict[str, str]
+    ) -> PreferenceData: ...
+
+    @abstractmethod
+    async def delete_preference(self, teacher_id: uuid.UUID, preference_id: str) -> None: ...
 
     @abstractmethod
     async def inspect_document(self, document: FileLink) -> DocumentInspection: ...

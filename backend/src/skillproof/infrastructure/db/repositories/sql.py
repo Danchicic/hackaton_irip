@@ -137,6 +137,13 @@ class SqlTeachingLoadRepository(SqlRepository[TeachingLoad], r.TeachingLoadRepos
             )
         )
 
+    async def discipline_ids(self, teacher_id: uuid.UUID) -> list[uuid.UUID]:
+        c = t.teaching_loads.c
+        rows = await self._session.scalars(
+            select(c.discipline_id).where(c.teacher_id == teacher_id).distinct().order_by(c.discipline_id)
+        )
+        return list(rows)
+
 
 class SqlFileRepository(SqlRepository[StoredFile], r.FileRepository):
     entity = StoredFile
@@ -145,6 +152,7 @@ class SqlFileRepository(SqlRepository[StoredFile], r.FileRepository):
         f = t.files.c
         referenced = or_(
             exists().where(t.assignment_versions.c.methodology_file_id == f.id),
+            exists().where(t.assignment_versions.c.template_file_id == f.id),
             exists().where(t.submission_attempts.c.file_id == f.id),
             exists().where(t.submission_attempts.c.archive_file_id == f.id),
             exists().where(t.pipeline_stages.c.log_file_id == f.id),

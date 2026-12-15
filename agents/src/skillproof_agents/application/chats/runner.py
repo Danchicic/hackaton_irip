@@ -12,6 +12,7 @@ from skillproof_agents.application.dto import (
     AssignmentMessageRequest,
     AssignmentQuestionsRequest,
     SubmissionMessageRequest,
+    is_code_format,
 )
 from skillproof_agents.application.graphs.assignment.graph import AssignmentDeps, build_assignment_graph
 from skillproof_agents.application.graphs.assistant.graph import (
@@ -60,6 +61,13 @@ class ChatRunner:
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
     async def _execute(self, run: AgentRun, session: ChatSession, request: ChatRequest, emitter: RunEmitter) -> None:
+        # Every log line of the run (model calls, tool calls) carries its id: the link from a call to its run.
+        with structlog.contextvars.bound_contextvars(run_id=str(run.id), operation=run.operation.value):
+            await self._execute_bound(run, session, request, emitter)
+
+    async def _execute_bound(
+        self, run: AgentRun, session: ChatSession, request: ChatRequest, emitter: RunEmitter
+    ) -> None:
         log = logger.bind(run_id=str(run.id), agent=run.agent.value, thread_id=str(session.id))
         lock = self._session_locks.setdefault(session.id, asyncio.Lock())
         outcome: ChatOutcome
@@ -162,12 +170,15 @@ class ChatRunner:
             list_memory=list_memory,
             search_memory=search_memory,
         )
-        graph = build_assignment_graph(deps, self._rt.checkpointer)
+        graph = build_assignment_graph(deps, self._rt.checkpointer, self._rt.store)
         is_questions = isinstance(request, AssignmentQuestionsRequest)
         state_request: dict[str, Any] = {
             "mode": "questions" if is_questions else "message",
             "text": request.text or "",
             "message_ref": f"message:{run.context.get('teacher_message_id', run.id)}",
+            # Owner and discipline come from the verified session, never from the model or the message.
+            "teacher_id": teacher_id,
+            "discipline_id": discipline_id,
             "draft": request.draft.model_dump(mode="json"),
             "submission_format": request.submission_format,
             "use_methodology": request.use_methodology,
@@ -189,7 +200,7 @@ class ChatRunner:
         await self._mark_running(run, prompt.version)
         report, requirements = await self._report(session)
         sandbox = None
-        if request.submission_format == "github" and request.sandbox is not None:
+        if is_code_format(request.submission_format) and request.sandbox is not None:
             sandbox = self._rt.sandboxes.create(request.sandbox, run_id=run.id)
         known = await self._known_evidence(session, run)
         deps = AssistantDeps(

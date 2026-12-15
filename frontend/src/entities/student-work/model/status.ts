@@ -17,6 +17,7 @@ export const WORK_STATUS: Record<StudentWorkStatus, StatusLook> = {
   deploying: { label: "Разворачивается", tone: "info" },
   deploy_failed: { label: "Не развёрнуто", tone: "danger" },
   reviewing: { label: "На проверке", tone: "info" },
+  checked: { label: "Автопроверка завершена", tone: "info" },
   graded: { label: "Проверено", tone: "success" },
 };
 
@@ -31,11 +32,13 @@ export const PIPELINE_STATUS: Record<PipelineRunStatus, StatusLook> = {
 /** «Ссылка на GitHub» / «Файл» — строка «Формат» (С3). */
 export const FORMAT_LABEL: Record<SubmissionFormat, string> = {
   github: "Ссылка на GitHub",
+  archive: "ZIP-архив проекта",
   file: "Файл",
 };
 
 /** «сдача ссылкой на GitHub» / «сдача файлом» — подзаголовки С3, С4а. */
 export const FORMAT_PHRASE: Record<SubmissionFormat, string> = {
   github: "сдача ссылкой на GitHub",
+  archive: "сдача ZIP-архивом проекта",
   file: "сдача файлом",
 };

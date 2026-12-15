@@ -21,3 +21,19 @@ export const assignmentSubmissionsQuery = (assignmentId: string, query: Submissi
         signal,
       }),
   });
+
+/** Сохранённые проверки (сценарии из чата по работе) опубликованной версии и черновика. */
+export const assignmentScenariosQuery = (assignmentId: string) =>
+  queryOptions({
+    queryKey: queryKeys.teacher.assignmentScenarios(assignmentId),
+    queryFn: ({ signal }) =>
+      apiGet("/api/teacher/assignments/{assignment_id}/scenarios", { path: { assignment_id: assignmentId }, signal }),
+  });
+
+/** Пары похожих сдач: доля совпавшего собственного кода и фрагменты в обеих версиях. */
+export const similarityQuery = (assignmentId: string) =>
+  queryOptions({
+    queryKey: queryKeys.teacher.assignmentSimilarity(assignmentId),
+    queryFn: ({ signal }) =>
+      apiGet("/api/teacher/assignments/{assignment_id}/similarity", { path: { assignment_id: assignmentId }, signal }),
+  });

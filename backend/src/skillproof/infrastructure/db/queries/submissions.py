@@ -15,6 +15,7 @@ from skillproof.application.dto.submissions import (
     IndividualQuestionsDTO,
     RequirementCheck,
     ReviewSummary,
+    ScenarioCheck,
     StudentRef,
     SubmissionMetrics,
     TeacherQuestion,
@@ -23,7 +24,7 @@ from skillproof.application.dto.submissions import (
 from skillproof.application.interfaces.queries import TeacherSubmissionQueries
 from skillproof.config import Settings
 from skillproof.domain.common.errors import NotFoundError
-from skillproof.domain.reviews.entities import AgentRequestKind, RunStatus
+from skillproof.domain.reviews.entities import AgentRequestKind, RequirementResultStatus, RunStatus
 from skillproof.domain.reviews.rules import similarity_level
 from skillproof.infrastructure.db import tables as t
 from skillproof.infrastructure.db.queries.common import TERMINAL_WITH_RESULT, file_infos, named
@@ -199,6 +200,7 @@ class SqlTeacherSubmissionQueries(TeacherSubmissionQueries):
             sandbox_status=sandbox_status,
             chat_id=chat_id,
             grade=await self._grade(attempt.id),
+            scenarios=_scenario_checks(with_result.report if with_result else None),
         )
 
     async def attempts(self, teacher_id: uuid.UUID, submission_id: uuid.UUID) -> list[AttemptHistoryItem]:
@@ -316,3 +318,32 @@ class SqlTeacherSubmissionQueries(TeacherSubmissionQueries):
             )
             for row in rows
         ]
+
+
+def _scenario_checks(report: dict[str, Any] | None) -> list[ScenarioCheck]:
+    """Approved scenarios run by the review: results and their evidence come from the stored report."""
+    if not report:
+        return []
+    evidence = {str(e.get("id")): e for e in report.get("evidence") or [] if isinstance(e, dict)}
+    checks = []
+    for item in report.get("scenarios") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            status = RequirementResultStatus(str(item.get("status")))
+        except ValueError:
+            status = RequirementResultStatus.NOT_CHECKED
+        try:
+            scenario_id: uuid.UUID | None = uuid.UUID(str(item.get("scenario_id")))
+        except ValueError:
+            scenario_id = None
+        checks.append(
+            ScenarioCheck(
+                scenario_id=scenario_id,
+                title=str(item.get("title") or ""),
+                status=status,
+                explanation=item.get("explanation"),
+                evidence=[evidence.get(str(eid), {"id": str(eid)}) for eid in item.get("evidence_ids") or []],
+            )
+        )
+    return checks

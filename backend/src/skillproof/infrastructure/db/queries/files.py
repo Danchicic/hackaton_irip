@@ -28,7 +28,7 @@ class SqlFileAccessQueries(FileAccessQueries):
             select(v.id)
             .join(t.assignments, a.id == v.assignment_id)
             .where(
-                v.methodology_file_id == file_id,
+                or_(v.methodology_file_id == file_id, v.template_file_id == file_id),
                 or_(
                     a.teacher_id == user_id,
                     (a.group_id == user_group)

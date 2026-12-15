@@ -21,6 +21,7 @@ class StudentWorkStatus(StrEnum):
     DEPLOYING = "deploying"
     DEPLOY_FAILED = "deploy_failed"
     REVIEWING = "reviewing"
+    CHECKED = "checked"  # the automatic check finished; waiting for the defense and the grade
     GRADED = "graded"
 
 

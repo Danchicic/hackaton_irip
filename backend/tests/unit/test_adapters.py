@@ -35,11 +35,11 @@ def test_similarity_detects_copies_and_ignores_template() -> None:
     checker = ShingleSimilarityChecker()
     code = "def create(notes, note):\n    note_id = len(notes) + 1\n    notes[note_id] = note\n    return note_id\n" * 3
     other = "class Router:\n    def handle(self, request):\n        return self.dispatch(request.path)\n" * 3
-    same = checker.compare(code, [(uuid.uuid4(), code)], None)
-    different = checker.compare(code, [(uuid.uuid4(), other)], None)
+    same = checker.compare([("a.py", code)], [(uuid.uuid4(), [("b.py", code)])], None)
+    different = checker.compare([("a.py", code)], [(uuid.uuid4(), [("b.py", other)])], None)
     assert same.score > 0.9
     assert different.score < 0.2
-    assert checker.compare(code, [(uuid.uuid4(), code)], template=code).score == 0
+    assert checker.compare([("a.py", code)], [(uuid.uuid4(), [("b.py", code)])], template=[("t.py", code)]).score == 0
 
 
 def test_generated_pdf_page_count_is_detected() -> None:

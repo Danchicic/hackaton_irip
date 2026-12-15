@@ -11,7 +11,12 @@ def _to_str(value: Any) -> Any:
 
 
 ExternalId = Annotated[str, BeforeValidator(_to_str), Field(min_length=1, max_length=200)]
-SubmissionFormat = Literal["github", "file"]
+# "github" and "archive" (ZIP uploaded from disk) are runnable projects deployed into a sandbox; "file" is a document.
+SubmissionFormat = Literal["github", "archive", "file"]
+
+
+def is_code_format(submission_format: str) -> bool:
+    return submission_format != "file"
 
 
 class Schema(BaseModel):
@@ -32,7 +37,7 @@ class SandboxRef(Schema):
 
 
 class RequirementSource(Schema):
-    kind: Literal["methodology", "memory", "chat", "manual"]
+    kind: Literal["methodology", "memory", "chat", "manual", "profile"]
     ref: str | None = None
     label: str | None = None
 
@@ -134,6 +139,31 @@ class SubmissionMessageRequest(Schema):
     sandbox: SandboxRef | None = None
     document: DocumentRef | None = None
     requirements: list[ReviewRequirement] | None = None
+
+
+class PublishedRequirement(Schema):
+    id: ExternalId
+    text: str
+    check_hint: str | None = None
+    sources: list[RequirementSource] = Field(default_factory=list)
+
+
+class ProfileUpdateRequest(Schema):
+    """Context of one publication: the update graph reads the chat itself and verifies it belongs to the teacher."""
+
+    teacher_id: ExternalId
+    discipline_id: ExternalId
+    assignment_id: ExternalId
+    version_id: ExternalId
+    version_number: int = Field(ge=1)
+    session_id: UUID | None = None
+    requirements: list[PublishedRequirement] = Field(default_factory=list)
+
+
+class PreferenceUpdate(Schema):
+    statement: str | None = Field(default=None, min_length=1, max_length=500)
+    applies_when: str | None = Field(default=None, max_length=500)
+    action: str | None = Field(default=None, min_length=1, max_length=1000)
 
 
 class MemoryRuleCreate(Schema):

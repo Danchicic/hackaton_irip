@@ -31,6 +31,7 @@ class FileInfo:
     content_type: str
     size_bytes: int
     page_count: int | None
+    sha256: str = ""
 
 
 @dataclass(frozen=True, slots=True)

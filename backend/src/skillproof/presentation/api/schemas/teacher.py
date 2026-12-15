@@ -82,7 +82,7 @@ class TeachingLoad(Schema):
 
 
 class RequirementSource(Schema):
-    kind: Literal["methodology", "memory", "chat", "manual"]
+    kind: Literal["methodology", "memory", "chat", "manual", "profile"]
     label: str | None = Field(default=None, description="Например «Раздел 2 методички»")
     ref: str | None = None
 
@@ -138,8 +138,12 @@ class AssignmentDraft(Schema):
     deadline_date: date
     submission_format: SubmissionFormat
     methodology: FileInfo | None
+    template: FileInfo | None = Field(description="Стартовый код (ZIP), исключается при сравнении сдач")
     open_pool_visible: bool
-    feedback_mode: FeedbackMode
+    feedback_mode: FeedbackMode = Field(
+        description="`auto` — студент сразу видит ограниченные замечания автопроверки; "
+        "`manual` — замечания и вопросы видны после публикации преподавателем"
+    )
     requirements: list[Requirement]
     questions: list[Question]
     scenarios: list[Scenario]
@@ -155,6 +159,8 @@ class AssignmentCreate(RequestSchema):
     deadline_date: date = Field(description="Дата дедлайна; срок — 23:59:59 этой даты в `APP_TIMEZONE`")
     submission_format: SubmissionFormat
     methodology_file_id: uuid.UUID | None = None
+    template_file_id: uuid.UUID | None = Field(default=None, description="ZIP стартового кода (`kind=template`)")
+    feedback_mode: FeedbackMode = FeedbackMode.MANUAL
 
 
 class DraftPatch(RequestSchema):
@@ -164,7 +170,9 @@ class DraftPatch(RequestSchema):
     deadline_date: date | None = None
     submission_format: SubmissionFormat | None = None
     methodology_file_id: uuid.UUID | None = Field(default=None, description="`null` — убрать методичку")
+    template_file_id: uuid.UUID | None = Field(default=None, description="`null` — убрать стартовый код")
     open_pool_visible: bool | None = None
+    feedback_mode: FeedbackMode | None = None
 
 
 class RequirementInput(RequestSchema):
@@ -189,7 +197,9 @@ class DraftReplace(RequestSchema):
     deadline_date: date
     submission_format: SubmissionFormat
     methodology_file_id: uuid.UUID | None = None
+    template_file_id: uuid.UUID | None = None
     open_pool_visible: bool
+    feedback_mode: FeedbackMode = FeedbackMode.MANUAL
     requirements: list[RequirementInput]
     questions: list[QuestionInput]
     publish: bool = Field(default=False, description="Опубликовать версию в той же транзакции")
@@ -312,7 +322,11 @@ class TeacherAssignmentDetail(Schema):
     version_number: int
     has_draft: bool = Field(description="Есть незавершённый черновик правки (экран 6а)")
     open_pool_visible: bool
+    feedback_mode: FeedbackMode
     methodology: FileInfo | None
+    template: FileInfo | None
+    version_id: uuid.UUID = Field(description="Опубликованная версия задания")
+    requirements: list[Requirement] = Field(description="Требования опубликованной версии с источниками")
     counters: AssignmentCounters
 
 
@@ -357,8 +371,10 @@ class AttemptInfo(Schema):
     repo_url: str | None
     commit_sha: str | None
     comment: str | None
-    file: FileInfo | None = Field(description="Файл работы (формат «файл»)")
-    archive: FileInfo | None = Field(description="Архив проверенного коммита (формат GitHub)")
+    file: FileInfo | None = Field(description="Загруженный файл работы: документ или исходный ZIP проекта")
+    archive: FileInfo | None = Field(
+        description="Проверяемый снимок исходников: архив коммита (GitHub) или нормализованный ZIP (`archive`)"
+    )
 
 
 class SubmissionMetrics(Schema):
@@ -391,6 +407,14 @@ class RequirementCheck(Schema):
     evidence: list[dict[str, Any]]
 
 
+class ScenarioCheck(Schema):
+    scenario_id: uuid.UUID | None
+    title: str
+    status: RequirementResultStatus
+    explanation: str | None
+    evidence: list[dict[str, Any]]
+
+
 class GradeInfo(Schema):
     value: int
     comment: str | None
@@ -417,6 +441,29 @@ class TeacherSubmission(Schema):
     sandbox_status: SandboxStatus | None = Field(description="Состояние песочницы для строки чата (GitHub)")
     chat_id: uuid.UUID | None
     grade: GradeInfo | None
+    scenarios: list[ScenarioCheck] = Field(
+        description="Утверждённые сценарии проверок, выполненные в последней проверке (только преподавателю)"
+    )
+
+
+class SourceVersion(Schema):
+    attempt_id: uuid.UUID
+    attempt_number: int
+    version: str = Field(description="Коммит проверенной версии или `sha256:<архив>` для ZIP")
+
+
+class SourceTree(Schema):
+    source: SourceVersion
+    files: list[str] = Field(description="Пути файлов проверенной версии")
+
+
+class SourceFile(Schema):
+    source: SourceVersion
+    path: str
+    content: str = Field(description="Текст файла (UTF-8); пусто для бинарного")
+    total_lines: int
+    truncated: bool = Field(description="Файл обрезан до 512 КБ")
+    binary: bool
 
 
 class AttemptHistoryItem(Schema):
@@ -512,6 +559,42 @@ class MemoryRuleList(Schema):
     items: list[MemoryRule]
 
 
+class PreferenceBasis(Schema):
+    assignment_id: uuid.UUID | None
+    assignment_title: str | None
+    discipline_name: str | None
+    version_number: int
+
+
+class Preference(Schema):
+    """Preference inferred from the teacher's chats; `basis` lists the assignments that confirm it."""
+
+    id: str
+    scope: Literal["general", "subject"]
+    discipline_id: uuid.UUID | None
+    discipline_name: str | None
+    kind: Literal["formulation", "verification"]
+    statement: str
+    applies_when: str
+    action: str
+    state: Literal["observed", "active", "suspended"]
+    state_reason: str | None
+    version: int
+    edited_by_teacher: bool
+    updated_at: datetime
+    basis: list[PreferenceBasis]
+
+
+class PreferenceList(Schema):
+    items: list[Preference]
+
+
+class PreferencePatch(RequestSchema):
+    statement: str | None = Field(default=None, min_length=1, max_length=500)
+    applies_when: str | None = Field(default=None, max_length=500)
+    action: str | None = Field(default=None, min_length=1, max_length=1000)
+
+
 class MemoryRuleCreate(RequestSchema):
     discipline_id: uuid.UUID
     text: str = Field(min_length=1, max_length=2000)
@@ -520,3 +603,39 @@ class MemoryRuleCreate(RequestSchema):
 class MemoryRulePatch(RequestSchema):
     discipline_id: uuid.UUID
     text: str = Field(min_length=1, max_length=2000)
+
+
+class SimilarityPlace(Schema):
+    path: str
+    start: int
+    end: int
+
+
+class SimilarityFragment(Schema):
+    a: SimilarityPlace
+    b: SimilarityPlace
+    tokens: int
+
+
+class SimilaritySide(Schema):
+    submission_id: uuid.UUID
+    attempt_id: uuid.UUID
+    student: StudentRef
+
+
+class SimilarityPair(Schema):
+    a: SimilaritySide
+    b: SimilaritySide
+    percent: int = Field(description="Доля собственного кода (без шаблона), совпавшего с другой работой")
+    level: SimilarityLevel
+    fragments: list[SimilarityFragment] = Field(description="Совпавшие фрагменты: файл и строки в обеих версиях")
+
+
+class SimilarityReport(Schema):
+    template_excluded: bool = Field(description="Шаблон преподавателя задан и исключён из сравнения")
+    compared: int = Field(description="Сколько текущих сдач уже сравнено")
+    pairs: list[SimilarityPair]
+
+
+class SimilarityRunResult(Schema):
+    compared: int

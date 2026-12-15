@@ -25,6 +25,7 @@ const DRAFT = makeDraft({
     content_type: "application/pdf",
     size_bytes: 1000,
     page_count: 14,
+    sha256: "",
   },
 });
 

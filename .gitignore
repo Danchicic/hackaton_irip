@@ -303,3 +303,7 @@ blob-report/
 !frontend/**/env/
 !backend/src/**/lib/
 !agents/src/**/lib/
+
+### SkillProof: e2e run artefacts (synthetic accounts and evidence of a local run)
+e2e/.runs/
+e2e/.evidence/

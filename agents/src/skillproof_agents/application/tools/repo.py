@@ -22,6 +22,36 @@ MAX_READ_LINES = 300
 AGENT_CHANGED_NOTE = "Файл создан или изменён агентом в этом запуске: это не код студента и не подтверждение"
 
 
+def search_command(pattern: str, path: str) -> list[str]:
+    """Portable recursive search: the sandbox is Alpine (BusyBox grep has no -r --exclude-dir, no -I).
+
+    Excluded directories are pruned by ``find``; ``grep -H`` keeps the file name for single-file batches.
+    Exit codes stay grep-like: 0 — matches, 1 — none, >1 — error.
+    """
+    prune: list[str] = ["("]
+    for index, name in enumerate(_EXCLUDED_DIRS):
+        prune += (["-o"] if index else []) + ["-name", name]
+    prune += [")", "-prune"]
+    return [
+        "find",
+        path,
+        *prune,
+        "-o",
+        "-type",
+        "f",
+        "-exec",
+        "grep",
+        "-nHE",
+        "-m",
+        "20",
+        "-e",
+        pattern,
+        "--",
+        "{}",
+        "+",
+    ]
+
+
 class RepoListFilesArgs(ToolArgs):
     path: RelPath = "."
     depth: int = Field(default=2, ge=1, le=5)
@@ -92,9 +122,7 @@ async def repo_search(ctx: ToolContext, args: RepoSearchArgs) -> ToolResultData:
     sandbox = require_sandbox(ctx)
     # The command is built by the service from a fixed template; the model only fills
     # the pattern, which is passed as a separate argv element after `--`.
-    cmd = ["grep", "-rnIE", "-m", "20"]
-    cmd += [f"--exclude-dir={d}" for d in _EXCLUDED_DIRS]
-    cmd += ["--", args.pattern, args.path]
+    cmd = search_command(args.pattern, args.path)
     result = await sandbox.exec(cmd, cwd=sandbox.workdir, timeout_s=ctx.settings.sandbox_timeout_s)
     if result.exit_code not in (0, 1):
         raise ToolFailure(f"Поиск завершился с ошибкой: {truncate(mask_text(result.stderr), 300)}")

@@ -25,7 +25,12 @@ export function submitSchema(format: SubmissionFormat) {
             .max(500, "Не длиннее 500 символов")
             .regex(GITHUB_REPO_RE, REPO_URL_HINT)
         : z.string(),
-    file_id: format === "file" ? z.string().min(1, "Загрузите файл работы") : z.string(),
+    file_id:
+      format === "file"
+        ? z.string().min(1, "Загрузите файл работы")
+        : format === "archive"
+          ? z.string().min(1, "Выберите ZIP-архив проекта")
+          : z.string(),
     comment: z.string().max(4000, "Не длиннее 4000 символов"),
   });
 }

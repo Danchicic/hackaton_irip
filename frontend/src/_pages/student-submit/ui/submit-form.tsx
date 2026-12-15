@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -32,6 +32,14 @@ const SUBMIT_ERRORS: Record<string, string> = {
   "submission.repo_not_public": "Репозиторий не найден или закрыт: откройте его для чтения",
   "submission.file.required": "Загрузите файл работы",
   "submission.file.not_found": "Файл не найден, загрузите его ещё раз",
+  "file.archive.corrupted": "Архив повреждён — соберите ZIP заново",
+  "file.archive.bad_path": "В архиве есть пути за пределами проекта (../ или абсолютные)",
+  "file.archive.symlink": "В архиве есть символические ссылки — уберите их",
+  "file.archive.too_many_files": "В архиве слишком много файлов",
+  "file.archive.too_large_unpacked": "Распакованный архив слишком большой",
+  "file.archive.suspicious_ratio": "Архив подозрительно сильно сжат",
+  "file.archive.encrypted": "Архив защищён паролем",
+  "file.archive.empty": "В архиве нет файлов",
   "assignment.not_found": "Работа не найдена или снята с публикации",
 };
 
@@ -42,8 +50,9 @@ export function SubmitForm({ assignment, previousRepoUrl }: { assignment: Assign
   const queryClient = useQueryClient();
   const repoHintId = useId();
   const fileErrorId = useId();
-  const limits = useQuery({ ...fileLimitsQuery(), enabled: format === "file" });
-  const submissionLimit = limits.data?.items.find((item) => item.kind === "submission");
+  const uploadKind = format === "archive" ? "project_archive" : "submission";
+  const limits = useQuery({ ...fileLimitsQuery(), enabled: format !== "github" });
+  const submissionLimit = limits.data?.items.find((item) => item.kind === uploadKind);
 
   const form = useForm<SubmitFormValues>({
     resolver: zodResolver(submitSchema(format)),
@@ -75,7 +84,7 @@ export function SubmitForm({ assignment, previousRepoUrl }: { assignment: Assign
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.student.assignment(assignment.id), refetchType: "all" });
       void queryClient.invalidateQueries({ queryKey: queryKeys.student.disciplines() });
-      toast.success(format === "github" ? "Работа отправлена: начинаем сборку" : "Работа отправлена на проверку");
+      toast.success(format === "file" ? "Работа отправлена на проверку" : "Работа отправлена: начинаем сборку");
       router.push(routes.student.assignment(assignment.id));
     },
     onError: (error) =>
@@ -88,6 +97,7 @@ export function SubmitForm({ assignment, previousRepoUrl }: { assignment: Assign
   const onSubmit = form.handleSubmit((values) => submit.mutate(values));
   const serverError = errors.root?.server?.message;
   const blocked = !assignment.can_submit;
+  const [uploading, setUploading] = useState(false);
 
   return (
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
@@ -114,6 +124,8 @@ export function SubmitForm({ assignment, previousRepoUrl }: { assignment: Assign
         ) : (
           <div className="flex flex-col gap-1.5">
             <FileUploadField
+              kind={uploadKind}
+              label={format === "archive" ? "ZIP-архив проекта" : "Файл работы"}
               limit={submissionLimit}
               invalid={Boolean(errors.file_id)}
               describedBy={errors.file_id ? fileErrorId : undefined}
@@ -122,6 +134,7 @@ export function SubmitForm({ assignment, previousRepoUrl }: { assignment: Assign
                 if (fileId) form.clearErrors("file_id");
               }}
               onError={(message) => form.setError("file_id", { type: "upload", message })}
+              onUploadingChange={setUploading}
             />
             <FieldError id={fileErrorId} errors={[errors.file_id]} />
           </div>
@@ -154,7 +167,7 @@ export function SubmitForm({ assignment, previousRepoUrl }: { assignment: Assign
             Отмена
           </Link>
         </Button>
-        <Button type="submit" disabled={submit.isPending || blocked}>
+        <Button type="submit" disabled={submit.isPending || blocked || uploading}>
           {submit.isPending && <Spinner data-icon="inline-start" aria-hidden="true" />}
           Отправить на проверку
         </Button>

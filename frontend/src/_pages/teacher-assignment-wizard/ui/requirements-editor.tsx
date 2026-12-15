@@ -24,6 +24,7 @@ const SOURCE_LABELS: Record<Requirement["sources"][number]["kind"], string> = {
   memory: "Память",
   chat: "Чат",
   manual: "Вручную",
+  profile: "Ваш подход",
 };
 
 /** Источник требования: «Методичка · Раздел 2», «Память». */

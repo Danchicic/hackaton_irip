@@ -34,12 +34,14 @@ from skillproof.application.interfaces.similarity import SimilarityChecker
 from skillproof.application.interfaces.storage import FileStorage
 from skillproof.application.interfaces.tasks import TaskQueue
 from skillproof.application.interfaces.uow import UnitOfWork
+from skillproof.application.memory.profile import ProfileService
 from skillproof.application.memory.service import MemoryService
 from skillproof.application.pipeline.gateway import SandboxGatewayService
 from skillproof.application.pipeline.reaper import SandboxReaper
 from skillproof.application.pipeline.runner import PipelineService
 from skillproof.application.reviews.review import ReviewService
 from skillproof.application.reviews.similarity import SimilarityService
+from skillproof.application.reviews.source import SubmissionSourceService
 from skillproof.application.reviews.submission_chat import SubmissionChatService
 from skillproof.application.reviews.teacher_review import TeacherReviewService
 from skillproof.application.submissions.service import SubmissionService
@@ -160,12 +162,14 @@ class RequestProvider(Provider):
         + provide(AssignmentDraftService)
         + provide(AssignmentChatService)
         + provide(MemoryService)
+        + provide(ProfileService)
         + provide(SubmissionService)
         + provide(PipelineService)
         + provide(SandboxGatewayService)
         + provide(SandboxReaper)
         + provide(SimilarityService)
         + provide(ReviewService)
+        + provide(SubmissionSourceService)
         + provide(TeacherReviewService)
         + provide(SubmissionChatService)
         + provide(AgentRequestProcessor)

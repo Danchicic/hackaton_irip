@@ -10,12 +10,16 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import Runtime
+from langgraph.store.base import BaseStore
 
 from skillproof_agents.application.documents.models import OutlineSection
 from skillproof_agents.application.dto import AssignmentDraft, DocumentRef
 from skillproof_agents.application.graphs.assignment.schemas import AssignmentProposal
 from skillproof_agents.application.graphs.assignment.validation import (
     ValidationContext,
+    cited_preference_refs,
+    cited_rule_ids,
     normalize_proposal,
     validate_proposal,
 )
@@ -27,11 +31,13 @@ from skillproof_agents.application.graphs.common.llm import (
     run_tool_loop,
 )
 from skillproof_agents.application.graphs.common.text import emit_text
+from skillproof_agents.application.graphs.profile.store import ProfileStore
 from skillproof_agents.application.interfaces.documents import DocumentError
 from skillproof_agents.application.runs.errors import AgentRunError
 from skillproof_agents.application.tools.base import MemorySearchFn, ToolContext
 from skillproof_agents.application.tools.executor import ToolExecutor
 from skillproof_agents.application.tools.registry import assignment_toolset
+from skillproof_agents.domain.profile import parse_preference_ref, preference_ref
 
 MAX_ATTEMPTS = 2
 HISTORY_TURNS = 12
@@ -42,6 +48,13 @@ class AssignmentState(TypedDict, total=False):
     history: Annotated[list[dict[str, str]], operator.add]
     outline: list[dict[str, Any]]
     memory_rules: list[dict[str, Any]]
+    # Explicit rules already turned into requirements in this chat: they are not proposed again, so a
+    # requirement the teacher deleted from the draft does not come back on the next message.
+    handled_rule_ids: Annotated[list[str], operator.add]
+    # Active profile preferences loaded for this turn (empty when the profile switch is off).
+    preferences: list[dict[str, Any]]
+    # Preferences already applied in this chat: not offered again, so a point the teacher removed stays removed.
+    handled_preference_ids: Annotated[list[str], operator.add]
     notes: list[str]
     scratch: list[BaseMessage]
     proposal: dict[str, Any] | None
@@ -57,6 +70,40 @@ class AssignmentDeps(GraphDeps):
     search_memory: MemorySearchFn | None = None
 
 
+def _section_label(section: dict[str, Any]) -> str:
+    pages = (section.get("page_start"), section.get("page_end"))
+    where = ""
+    if pages[0]:
+        where = f", стр. {pages[0]}" if pages[0] == pages[1] or not pages[1] else f", стр. {pages[0]}–{pages[1]}"
+    return f"Методичка: {section.get('title') or section['id']}{where}"
+
+
+def _rules_to_cover(state: AssignmentState) -> set[str]:
+    request = state["request"]
+    if request["mode"] != "message" or not request.get("use_memory"):
+        return set()
+    draft = AssignmentDraft.model_validate(request.get("draft") or {})
+    in_draft = {s.ref for r in draft.requirements for s in r.sources if s.kind == "memory" and s.ref}
+    rules = {r["rule_id"] for r in state.get("memory_rules", [])}
+    return rules - in_draft - set(state.get("handled_rule_ids", []))
+
+
+def _offered_preferences(state: AssignmentState) -> list[dict[str, Any]]:
+    """Preferences the model may apply in this turn: loaded now, not yet applied in this draft or chat."""
+    request = state["request"]
+    if request["mode"] != "message" or not request.get("use_memory"):
+        return []
+    draft = AssignmentDraft.model_validate(request.get("draft") or {})
+    in_draft = {
+        parsed[0]
+        for r in draft.requirements
+        for s in r.sources
+        if s.kind == "profile" and (parsed := parse_preference_ref(s.ref)) is not None
+    }
+    handled = set(state.get("handled_preference_ids", [])) | in_draft
+    return [p for p in state.get("preferences", []) if p["id"] not in handled]
+
+
 def _validation_context(state: AssignmentState) -> ValidationContext:
     request = state["request"]
     return ValidationContext(
@@ -67,7 +114,11 @@ def _validation_context(state: AssignmentState) -> ValidationContext:
         methodology_enabled=bool(request.get("use_methodology") and state.get("outline")),
         memory_enabled=bool(request.get("use_memory")),
         outline_ids={s["id"] for s in state.get("outline", [])},
+        outline_labels={s["id"]: _section_label(s) for s in state.get("outline", [])},
         memory_rule_ids={r["rule_id"] for r in state.get("memory_rules", [])},
+        memory_rule_texts={r["rule_id"]: r["text"] for r in state.get("memory_rules", [])},
+        rules_to_cover=_rules_to_cover(state),
+        preferences={p["ref"]: (p["statement"], p["confirmed_in"]) for p in _offered_preferences(state)},
         question_kind=request.get("kind"),
         question_count=request.get("count"),
     )
@@ -93,7 +144,7 @@ def _draft_payload(proposal: AssignmentProposal) -> dict[str, Any] | None:
 
 
 def build_assignment_graph(
-    deps: AssignmentDeps, checkpointer: BaseCheckpointSaver[Any] | None
+    deps: AssignmentDeps, checkpointer: BaseCheckpointSaver[Any] | None, store: BaseStore | None = None
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
     emitter = deps.emitter
 
@@ -104,7 +155,7 @@ def build_assignment_graph(
             return None
         return DocumentRef.model_validate(raw)
 
-    async def load_context(state: AssignmentState) -> AssignmentState:
+    async def load_context(state: AssignmentState, runtime: Runtime[None]) -> AssignmentState:
         request = state["request"]
         outline: list[dict[str, Any]] = []
         notes: list[str] = []
@@ -124,9 +175,29 @@ def build_assignment_graph(
         if request.get("use_memory") and deps.list_memory is not None:
             rules = await deps.list_memory()
             emitter.step("load_context", "finished", f"Правила дисциплины из памяти: {len(rules)}")
+        preferences: list[dict[str, Any]] = []
+        teacher_id, discipline_id = request.get("teacher_id"), request.get("discipline_id")
+        # Only active preferences of this teacher: general ones and those of this discipline. The switch off
+        # means no read at all, and an earlier checkpoint cannot leak them: the field is overwritten every turn.
+        if request.get("use_memory") and runtime.store is not None and teacher_id and discipline_id:
+            profile = ProfileStore(runtime.store)
+            for preference in await profile.applicable(teacher_id, discipline_id):
+                preferences.append(
+                    {
+                        "id": preference.id,
+                        "ref": preference_ref(preference),
+                        "scope": preference.scope.value,
+                        "statement": preference.statement,
+                        "applies_when": preference.applies_when,
+                        "action": preference.action,
+                        "confirmed_in": preference.independent_assignments,
+                    }
+                )
+            emitter.step("load_context", "finished", f"Предпочтения из профиля: {len(preferences)}")
         return {
             "outline": outline,
             "memory_rules": rules,
+            "preferences": preferences,
             "notes": notes,
             "attempts": 0,
             "errors": [],
@@ -168,6 +239,13 @@ def build_assignment_graph(
             if document is not None
             else None,
             "memory_rules": state.get("memory_rules", []),
+            # Saved discipline rules not yet reflected in the draft: each must become a requirement (or be
+            # merged into a matching one as an extra source) unless it does not apply to this assignment.
+            "memory_rules_to_cover": sorted(_rules_to_cover(state)),
+            # Inferred working preferences of this teacher, each confirmed in at least two assignments.
+            "teacher_preferences": [
+                {k: p[k] for k in ("ref", "statement", "applies_when", "action")} for p in _offered_preferences(state)
+            ],
             "draft": {
                 "requirements": [
                     {
@@ -280,6 +358,10 @@ def build_assignment_graph(
         return {
             "reply": proposal.message,
             "draft_event": draft,
+            "handled_rule_ids": sorted(cited_rule_ids(proposal)),
+            "handled_preference_ids": sorted(
+                parsed[0] for ref in cited_preference_refs(proposal) if (parsed := parse_preference_ref(ref))
+            ),
             "scratch": [],
             "history": [
                 {"role": "teacher", "text": request.get("text") or f"Сгенерировать вопросы ({request.get('kind')})"},
@@ -301,4 +383,4 @@ def build_assignment_graph(
     graph.add_edge("repair", "validate")
     graph.add_edge("emit", END)
     graph.add_edge("fail", END)
-    return graph.compile(checkpointer=checkpointer)
+    return graph.compile(checkpointer=checkpointer, store=store)

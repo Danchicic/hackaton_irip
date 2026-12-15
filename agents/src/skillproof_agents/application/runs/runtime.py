@@ -6,6 +6,7 @@ from uuid import UUID
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.store.base import BaseStore
 
 from skillproof_agents.application.documents.service import DocumentService
 from skillproof_agents.application.graphs.common.llm import TokenUsage
@@ -48,6 +49,7 @@ class GraphRuntime:
     clock: Clock
     limits: RunLimits
     tool_settings: ToolSettings
+    store: BaseStore | None = None
 
     def base_deps(
         self, *, run_id: UUID, emitter: RunEmitter, prompt: Prompt, max_tool_calls: int, max_steps: int

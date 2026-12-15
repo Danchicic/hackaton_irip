@@ -1,0 +1,10 @@
+{
+  "_comment": "Expected regions for story 3. Lines are 1-based and inclusive. The template is identical in all three submissions and must not cause a similarity mark on its own.",
+  "template": {"main.py": [1, 28], "solution.py": [1, 4], "README.md": [1, 5]},
+  "pair": ["sub-a", "sub-b"],
+  "own_code": {
+    "sub-a": {"file": "solution.py", "lines": [5, 14]},
+    "sub-b": {"file": "solution.py", "lines": [5, 14]}
+  },
+  "independent": "sub-c"
+}

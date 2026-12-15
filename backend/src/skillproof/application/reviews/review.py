@@ -17,7 +17,7 @@ from skillproof.application.pipeline.runner import PipelineService
 from skillproof.application.reviews.similarity import SimilarityService
 from skillproof.application.submissions.common import notify_submission
 from skillproof.config import Settings
-from skillproof.domain.assignments.entities import FeedbackMode, ScenarioStatus, SubmissionFormat
+from skillproof.domain.assignments.entities import FeedbackMode, ScenarioStatus
 from skillproof.domain.reviews.entities import (
     AgentRequest,
     AgentRequestKind,
@@ -213,6 +213,11 @@ class ReviewService:
                 )
         version = await self._uow.versions.get(attempt.assignment_version_id)
         auto = version is not None and version.feedback_mode is FeedbackMode.AUTO
+        # A new review replaces the agent's untouched remarks of earlier runs of this attempt: the teacher sees
+        # the current findings, not a pile of old ones. Remarks the teacher edited or published stay.
+        for old in await self._uow.feedback.list_by_attempt(attempt.id):
+            if old.review_run_id != run.id and old.edited_at is None and not old.visible_to_student:
+                await self._uow.feedback.delete(old)
         for f in student.get("feedback") or []:
             if isinstance(f, dict) and f.get("text"):
                 rid = _uuid(f.get("requirement_id"))
@@ -291,7 +296,7 @@ class ReviewService:
             }
         sandbox_access = None
         document = None
-        if attempt.kind is SubmissionFormat.GITHUB:
+        if attempt.kind.is_code:
             sandbox = await self._pipeline.ensure_deployed(attempt)
             if sandbox is not None:
                 sandbox_access = SandboxAccess(

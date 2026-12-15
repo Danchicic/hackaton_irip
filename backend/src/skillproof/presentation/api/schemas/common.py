@@ -48,6 +48,7 @@ class FileInfo(Schema):
     content_type: str
     size_bytes: int
     page_count: int | None = Field(description="Число страниц; `null`, пока не известно")
+    sha256: str = Field(description="SHA-256 содержимого; для архива работы — идентификатор версии исходников")
 
 
 class PersonRef(Schema):

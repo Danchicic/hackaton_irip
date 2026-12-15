@@ -19,9 +19,12 @@ class RunOperation(StrEnum):
     REVIEW = "review"
     INDIVIDUAL_QUESTIONS = "individual_questions"
     SUBMISSION_MESSAGE = "submission_message"
+    PROFILE_UPDATE = "profile_update"
 
 
-QUEUED_OPERATIONS: frozenset[RunOperation] = frozenset({RunOperation.REVIEW, RunOperation.INDIVIDUAL_QUESTIONS})
+QUEUED_OPERATIONS: frozenset[RunOperation] = frozenset(
+    {RunOperation.REVIEW, RunOperation.INDIVIDUAL_QUESTIONS, RunOperation.PROFILE_UPDATE}
+)
 CHAT_OPERATIONS: frozenset[RunOperation] = frozenset(
     {
         RunOperation.ASSIGNMENT_MESSAGE,

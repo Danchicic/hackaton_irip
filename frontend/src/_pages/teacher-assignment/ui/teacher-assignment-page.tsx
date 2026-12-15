@@ -16,10 +16,17 @@ import { Skeleton } from "@/shared/ui/skeleton"
 import { EmptyState, ListSkeleton, QueryState } from "@/shared/ui/states"
 
 import { assignmentDetailQuery, assignmentSubmissionsQuery } from "../api/queries"
+import { AssignmentCriteria } from "./assignment-criteria"
 import { AssignmentStats } from "./assignment-stats"
+import { SavedChecks } from "./saved-checks"
+import { SimilarityPanel } from "./similarity-panel"
 import { SubmissionsTable } from "./submissions-table"
 
-const FORMAT_LABEL = { github: "сдача ссылкой на GitHub", file: "сдача файлом" } as const
+const FORMAT_LABEL = {
+  github: "сдача ссылкой на GitHub",
+  archive: "сдача ZIP-архивом проекта",
+  file: "сдача файлом",
+} as const
 
 function HeaderSkeleton() {
   return (
@@ -85,6 +92,10 @@ export function TeacherAssignmentPage({ assignmentId }: { assignmentId: string }
           </section>
         )}
       </QueryState>
+
+      {detail.data && detail.data.requirements.length > 0 && <AssignmentCriteria requirements={detail.data.requirements} />}
+      {detail.data && detail.data.submission_format !== "file" && <SimilarityPanel assignmentId={assignmentId} />}
+      <SavedChecks assignmentId={assignmentId} />
 
       <BackButton href={routes.teacher.home()} />
     </PageContainer>

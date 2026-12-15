@@ -20,7 +20,7 @@ async def file_infos(session: AsyncSession, ids: Iterable[uuid.UUID | None]) -> 
         return {}
     f = t.files.c
     rows = await session.execute(
-        select(f.id, f.original_name, f.content_type, f.size_bytes, f.page_count).where(f.id.in_(wanted))
+        select(f.id, f.original_name, f.content_type, f.size_bytes, f.page_count, f.sha256).where(f.id.in_(wanted))
     )
     return {
         row.id: FileInfo(
@@ -29,6 +29,7 @@ async def file_infos(session: AsyncSession, ids: Iterable[uuid.UUID | None]) -> 
             content_type=row.content_type,
             size_bytes=row.size_bytes,
             page_count=row.page_count,
+            sha256=row.sha256,
         )
         for row in rows
     }

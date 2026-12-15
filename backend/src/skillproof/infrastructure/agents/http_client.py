@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
 import httpx
@@ -16,6 +16,8 @@ from skillproof.application.dto.agents import (
     DocumentInspection,
     FileLink,
     MemoryRuleData,
+    PreferenceData,
+    ProfileUpdateInput,
     QuestionsGenerateInput,
     ReviewInput,
     SubmissionChatInput,
@@ -53,7 +55,7 @@ class HttpAgentClient(AgentClient):
         path: str,
         *,
         json_body: Any = None,
-        params: dict[str, str] | None = None,
+        params: Mapping[str, str | list[str]] | None = None,
         idempotency_key: str | None = None,
         timeout: float | None = None,
     ) -> Any:
@@ -203,7 +205,7 @@ class HttpAgentClient(AgentClient):
     ) -> AsyncIterator[AgentEvent]:
         body = {
             "text": payload.text,
-            "submission_format": "github" if payload.sandbox else "file",
+            "submission_format": payload.submission_format,
             "sandbox": common.sandbox(payload.sandbox),
             "document": common.file_link(payload.document),
         }
@@ -239,6 +241,34 @@ class HttpAgentClient(AgentClient):
 
     async def delete_memory_rule(self, rule_id: str, teacher_id: uuid.UUID, discipline_id: uuid.UUID) -> None:
         await self._request("DELETE", f"/memory/rules/{rule_id}", params=self._scope(teacher_id, discipline_id))
+
+    async def start_profile_update(self, payload: ProfileUpdateInput, idempotency_key: str) -> str:
+        data = await self._request(
+            "POST", "/profile/updates", json_body=common.profile_update_body(payload), idempotency_key=idempotency_key
+        )
+        return str(data["run_id"])
+
+    async def list_preferences(self, teacher_id: uuid.UUID, discipline_ids: list[uuid.UUID]) -> list[PreferenceData]:
+        params: dict[str, str | list[str]] = {
+            "teacher_id": str(teacher_id),
+            "discipline_id": [str(d) for d in discipline_ids],
+        }
+        data = await self._request("GET", "/profile/preferences", params=params)
+        return [common.preference(p) for p in (data or {}).get("items", [])]
+
+    async def update_preference(
+        self, teacher_id: uuid.UUID, preference_id: str, changes: dict[str, str]
+    ) -> PreferenceData:
+        data = await self._request(
+            "PATCH",
+            f"/profile/preferences/{preference_id}",
+            json_body=changes,
+            params={"teacher_id": str(teacher_id)},
+        )
+        return common.preference(data)
+
+    async def delete_preference(self, teacher_id: uuid.UUID, preference_id: str) -> None:
+        await self._request("DELETE", f"/profile/preferences/{preference_id}", params={"teacher_id": str(teacher_id)})
 
     async def inspect_document(self, document: FileLink) -> DocumentInspection:
         data = await self._request(

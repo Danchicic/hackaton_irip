@@ -8,6 +8,7 @@ import { TeacherSubmissionPage } from "./teacher-submission-page";
 
 jest.mock("@/shared/ws/ws-instance", () => ({ wsClient: { subscribe: () => () => undefined } }));
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 const SID = "11111111-1111-4111-8111-111111111111";
 
@@ -60,6 +61,7 @@ const submission = (overrides: Record<string, unknown> = {}) => ({
   ],
   sandbox_status: "deployed",
   chat_id: "c1",
+  scenarios: [],
   grade: null,
   ...overrides,
 });
@@ -158,5 +160,64 @@ describe("TeacherSubmissionPage", () => {
     await waitFor(() =>
       expect(server!.calls.filter((c) => c.method === "PUT").at(-1)?.data).toEqual({ value: 4, comment: null }),
     );
+  });
+
+  it("edits and publishes a single question and links a remark to its criterion and code", async () => {
+    const user = userEvent.setup();
+    const base = `/teacher/submissions/${SID}`;
+    const questions = [
+      { id: "iq1", text: "Почему /register отдаёт хеш?", basis: "утечка", reference_answer: "ref-1", visible_to_student: false, edited_at: null, created_at: "2026-12-09T18:20:00Z" },
+      { id: "iq2", text: "Как устроена проверка токена?", basis: "401", reference_answer: "ref-2", visible_to_student: false, edited_at: null, created_at: "2026-12-09T18:20:00Z" },
+    ];
+    const leak = {
+      requirement_id: "q2",
+      position: 2,
+      text: "Ответы API не содержат хеш пароля",
+      status: "failed",
+      explanation: "POST /register возвращает password_hash",
+      evidence: [{ id: "e2", kind: "file", ref: "app/server.py:40-42", excerpt: "body = user" }],
+    };
+    server = mockHttp((req) => {
+      if (req.method === "GET" && req.url === base) return reply(200, submission({ requirements: [leak] }));
+      if (req.url === `${base}/individual-questions`) return reply(200, { generating: false, items: questions });
+      if (req.method === "PATCH" && req.url === `${base}/individual-questions/iq1`) {
+        Object.assign(questions[0], req.data as object, { edited_at: "2026-12-10T10:00:00Z" });
+        return reply(200, questions[0]);
+      }
+      if (req.url === `${base}/feedback`)
+        return reply(200, { items: [{ id: "f1", requirement_id: "q2", requirement_text: leak.text, text: "Ответ регистрации раскрывает секрет", visible_to_student: false, edited_at: null }] });
+      if (req.url === `${base}/source/file`)
+        return reply(200, {
+          source: { attempt_id: "at1", attempt_number: 1, version: "sha256:0123456789abcdef" },
+          path: "app/server.py",
+          content: Array.from({ length: 45 }, (_, i) => `line ${i + 1}`).join("\n"),
+          total_lines: 45,
+          truncated: false,
+          binary: false,
+        });
+      if (req.url === `${base}/chat/messages`) return reply(200, { chat_id: "c1", items: [] });
+      return reply(404);
+    });
+    renderWithClient(<TeacherSubmissionPage submissionId={SID} />);
+
+    await user.click(await screen.findByRole("tab", { name: "Вопросы по работе студента" }));
+    await user.click(await screen.findByRole("button", { name: "Изменить вопрос 1" }));
+    const field = screen.getByRole("textbox", { name: "Текст вопроса" });
+    await user.clear(field);
+    await user.type(field, "Почему ответ /register содержит password_hash?");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    await user.click(await screen.findByRole("button", { name: "Опубликовать вопрос 1 студенту" }));
+    const patches = server.calls.filter((c) => c.method === "PATCH");
+    expect(patches.map((c) => c.url)).toEqual([`${base}/individual-questions/iq1`, `${base}/individual-questions/iq1`]);
+    expect(patches[1].data).toEqual({ visible_to_student: true });
+    expect(questions[1].visible_to_student).toBe(false);
+    expect(server.calls.some((c) => c.url.endsWith("/individual-questions/visibility"))).toBe(false);
+
+    await user.click(screen.getByRole("tab", { name: "Замечания студенту" }));
+    expect(await screen.findByText(`Требование 2: ${leak.text}`)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "app/server.py:40-42" }));
+    expect(await screen.findByText(/строки 40–42 · попытка 1 · архив 0123456789ab/)).toBeInTheDocument();
+    expect(screen.getByText("line 41").closest("tr")).toHaveAttribute("data-marked", "true");
+    expect(screen.getByText("line 39").closest("tr")).not.toHaveAttribute("data-marked");
   });
 });

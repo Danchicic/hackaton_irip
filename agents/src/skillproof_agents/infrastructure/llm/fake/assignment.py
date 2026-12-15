@@ -157,6 +157,7 @@ def proposal(ctx: dict[str, Any], obs: list[Observation]) -> dict[str, Any]:
         return _questions_proposal(ctx)
     ops = _explicit_ops(ctx)
     if ops:
+        _apply_preferences(ctx, ops)
         names = {"update": "обновил", "remove": "удалил", "add": "добавил"}
         summary = ", ".join(sorted({names[o["op"]] for o in ops}))
         return {
@@ -215,6 +216,7 @@ def proposal(ctx: dict[str, Any], obs: list[Observation]) -> dict[str, Any]:
                     "reason": "Повтор: добавлен источник",
                 }
             )
+    _apply_preferences(ctx, ops)
     conflicts = _conflicts(ops, draft)
     new_count = sum(1 for o in ops if o["op"] == "add")
     parts = [f"Предлагаю {new_count} новых требований"]
@@ -232,6 +234,24 @@ def proposal(ctx: dict[str, Any], obs: list[Observation]) -> dict[str, Any]:
     if not ops:
         message = "Новых требований в источниках не нашёл, черновик без изменений."
     return {"message": message, "requirement_ops": ops, "questions": [], "conflicts": conflicts}
+
+
+_REFUSAL = re.compile(r"(отказ|отклон|запрещ|переполн|повторн|уже заня|занят)", re.IGNORECASE)
+
+
+def _apply_preferences(ctx: dict[str, Any], ops: list[dict[str, Any]]) -> None:
+    """Applies a state-preservation preference to new points about a refused operation (fake stand-in)."""
+    for preference in ctx.get("teacher_preferences") or []:
+        for op in ops:
+            if op["op"] != "add" or not _REFUSAL.search(op["text"]):
+                continue
+            hint = (op.get("check_hint") or "").rstrip(".")
+            op["check_hint"] = (hint + ". " if hint else "") + "Сравнить состояние до и после отклонённого запроса"
+            op["sources"] = [
+                *op["sources"],
+                {"kind": "profile", "ref": preference["ref"], "label": "сравнить состояние до и после отказа"},
+            ]
+            break
 
 
 def _conflicts(ops: list[dict[str, Any]], draft: list[dict[str, Any]]) -> list[dict[str, Any]]:

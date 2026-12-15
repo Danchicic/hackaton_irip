@@ -209,7 +209,7 @@ class FakeSandboxClient(SandboxClient):
     async def exec(self, cmd: list[str], *, cwd: str | None, timeout_s: int) -> ExecResult:
         self._enter("exec")
         self.commands.append(list(cmd))
-        if cmd and cmd[0] == "grep":
+        if cmd and cmd[0] == "find" and "grep" in cmd:
             return self._grep(cmd)
         if cmd[:2] == ["docker", "compose"]:
             return self._compose(cmd[2:])
@@ -257,8 +257,12 @@ class FakeSandboxClient(SandboxClient):
         return ExecResult(exit_code=0, stdout="ok\n", stderr="")
 
     def _grep(self, cmd: list[str]) -> ExecResult:
-        separator = cmd.index("--")
-        pattern, root = cmd[separator + 1], cmd[separator + 2]
+        """``find ROOT ( -name X ... ) -prune -o -type f -exec grep -nHE -m N -e PATTERN -- {} +``."""
+        root = cmd[1]
+        if any(part.startswith("--exclude-dir") for part in cmd):
+            # Alpine sandboxes run BusyBox grep: GNU-only options fail there.
+            return ExecResult(exit_code=2, stdout="", stderr="grep: unrecognized option\n")
+        pattern = cmd[cmd.index("-e") + 1]
         regex = re.compile(pattern)
         lines: list[str] = []
         for path, content in sorted(self.files.items()):

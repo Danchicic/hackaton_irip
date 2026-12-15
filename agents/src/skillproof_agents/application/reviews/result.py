@@ -54,8 +54,10 @@ def build_teacher_result(
     summary: str,
     questions: list[dict[str, Any]],
     partial_reason: str | None,
+    scenarios: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    used = {eid for v in verdicts for eid in v.get("evidence_ids", [])}
+    scenarios = scenarios or []
+    used = {eid for v in [*verdicts, *scenarios] for eid in v.get("evidence_ids", [])}
     return {
         "requirements": [
             {
@@ -81,6 +83,8 @@ def build_teacher_result(
         "requirements_passed": sum(1 for v in verdicts if v["status"] == RequirementStatus.PASSED),
         "requirements_total": len(verdicts),
         "partial_reason": partial_reason,
+        # Approved check scenarios run on this submission; teacher-only, like hidden tests.
+        "scenarios": scenarios,
     }
 
 
@@ -96,6 +100,7 @@ def build_review_result(
     questions: list[dict[str, Any]],
     feedback: list[dict[str, Any]],
     partial_reason: str | None,
+    scenarios: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     return {
         "teacher": build_teacher_result(
@@ -104,6 +109,7 @@ def build_review_result(
             summary=summary,
             questions=questions,
             partial_reason=partial_reason,
+            scenarios=scenarios,
         ),
         "student": build_student_result(feedback),
     }

@@ -106,6 +106,9 @@ class TeachingLoadRepository(Repository[TeachingLoad]):
     @abstractmethod
     async def teaches_discipline(self, teacher_id: uuid.UUID, discipline_id: uuid.UUID) -> bool: ...
 
+    @abstractmethod
+    async def discipline_ids(self, teacher_id: uuid.UUID) -> list[uuid.UUID]: ...
+
 
 class FileRepository(Repository[StoredFile]):
     @abstractmethod

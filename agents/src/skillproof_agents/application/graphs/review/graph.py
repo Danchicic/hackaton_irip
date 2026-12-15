@@ -4,18 +4,20 @@ prepare -> survey -> check_requirement (parallel via Send) -> verify_evidence ->
 -> feedback -> finalize
 """
 
+import hashlib
 import operator
+import re
 from dataclasses import dataclass, field
 from typing import Annotated, Any, TypedDict
 
 import structlog
-from langchain_core.messages import BaseMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send
 
-from skillproof_agents.application.dto import DocumentRef
+from skillproof_agents.application.dto import DocumentRef, is_code_format
 from skillproof_agents.application.graphs.common.deps import GraphDeps
 from skillproof_agents.application.graphs.common.llm import (
     StructuredOutputError,
@@ -54,6 +56,7 @@ class ReviewState(TypedDict, total=False):
     request: dict[str, Any]
     survey: dict[str, Any]
     verdicts: Annotated[list[dict[str, Any]], operator.add]
+    scenario_results: Annotated[list[dict[str, Any]], operator.add]
     partial_reasons: Annotated[list[str], operator.add]
     checked: list[dict[str, Any]]
     questions: list[dict[str, Any]]
@@ -67,6 +70,27 @@ class RequirementTask(TypedDict):
     requirement: dict[str, Any]
     survey: dict[str, Any]
     request: dict[str, Any]
+
+
+class ScenarioTask(TypedDict):
+    scenario: dict[str, Any]
+    survey: dict[str, Any]
+    request: dict[str, Any]
+
+
+LOCATE_STEPS = 4
+LOCATE_INSTRUCTION = (
+    "Требование нарушено. Найди в коде студента место, которое вызывает нарушение: найди обработчик "
+    "(`repo_search`) и прочитай нужные строки (`repo_read_file`). Код не меняй."
+)
+MIN_QUESTIONS = 3
+
+SCENARIO_INSTRUCTION = (
+    "Выполни утверждённый преподавателем сценарий проверки на этой сдаче: воспроизведи условия и шаги "
+    "инструментами и сравни фактический результат с ожидаемым. passed — фактический результат совпал с "
+    "ожидаемым, failed — не совпал, not_checked — шаг выполнить не удалось. Ожидаемый результат никогда не "
+    "подставляй вместо фактического; в evidence_ids — только подтверждения этого запуска."
+)
 
 
 @dataclass(slots=True)
@@ -119,7 +143,7 @@ def build_review_graph(
         return ToolContext(
             run_id=deps.run_id,
             settings=deps.tool_settings,
-            sandbox=deps.sandbox if request["submission_format"] == "github" else None,
+            sandbox=deps.sandbox if is_code_format(request["submission_format"]) else None,
             document=document,
             document_name=ref.original_name if ref else None,
             workspace_changes=workspace_changes,
@@ -199,13 +223,88 @@ def build_review_graph(
             k: request.get(k)
             for k in ("submission_format", "scenarios", "document", "similarity", "repo_url", "commit_sha")
         }
-        return [
+        sends = [
             Send(
                 "check_requirement",
                 RequirementTask(requirement=req, survey=state.get("survey", {}), request=compact_request),
             )
             for req in request["requirements"]
         ]
+        if is_code_format(request["submission_format"]):
+            sends += [
+                Send(
+                    "check_scenario", ScenarioTask(scenario=s, survey=state.get("survey", {}), request=compact_request)
+                )
+                for s in request.get("scenarios") or []
+            ]
+        return sends
+
+    async def check_scenario(task: ScenarioTask) -> ReviewState:
+        """Run one approved scenario: its own tool calls and its own result, shown to the teacher only."""
+        scenario = task["scenario"]
+        request = task["request"]
+        scenario_id = str(scenario.get("id"))
+        base = {"scenario_id": scenario_id, "title": str(scenario.get("title") or "")}
+        if task["survey"].get("unavailable"):
+            reason = f"{TOOL_FAILURE_PREFIX}: {task['survey']['unavailable']}"
+            return {"scenario_results": [{**base, "status": "not_checked", "explanation": reason, "evidence_ids": []}]}
+        emitter.step("check_scenario", "started", f"Сценарий проверки: {base['title'][:120]}")
+        ctx = await tool_context(request)
+        executor = executor_for(ctx, request, "check_scenario")
+        payload = {
+            "task": "run_scenario",
+            "scenario": scenario,
+            "survey": task["survey"],
+            "synthetic_data": synthetic_data_hint(f"{deps.run_id}:scenario:{scenario_id}"),
+        }
+        loop = await run_tool_loop(
+            deps.model,
+            executor,
+            [system, context_message(payload, SCENARIO_INSTRUCTION)],
+            scope=f"scenario:{scenario_id}",
+            max_steps=deps.max_steps,
+            usage=deps.usage,
+        )
+        allowed = set(loop.evidence_ids)
+
+        def validate(out: VerdictOut) -> list[str]:
+            unknown = [eid for eid in out.evidence_ids if eid not in allowed]
+            return [f"evidence_ids не из этого запуска: {unknown}"] if unknown else []
+
+        try:
+            out = await invoke_structured(
+                deps.model,
+                VerdictOut,
+                loop.messages,
+                method=deps.structured_method,
+                validate=validate,
+                usage=deps.usage,
+            )
+            status, explanation = out.status, out.explanation
+            evidence_ids = [e for e in out.evidence_ids if e in allowed]
+        except StructuredOutputError:
+            status, explanation, evidence_ids = "not_checked", "Модель не вернула результат сценария", []
+        if status != "not_checked" and not evidence_ids:
+            status, explanation = "not_checked", f"Нет подтверждений запуска сценария. {explanation}"
+        if loop.any_unavailable and status != "not_checked" and not evidence_ids:
+            status = "not_checked"
+        emitter.step("check_scenario", "finished", f"Сценарий {scenario_id}: {status}")
+        return {
+            "scenario_results": [{**base, "status": status, "explanation": explanation, "evidence_ids": evidence_ids}]
+        }
+
+    async def locate_violation(executor: ToolExecutor, messages: list[BaseMessage], requirement_id: str) -> list[str]:
+        """A violation without the place in the code is not actionable for the teacher (remark -> criterion
+        -> file and lines). The model gets one bounded follow-up; file facts come from the tools only."""
+        locate = await run_tool_loop(
+            deps.model,
+            executor,
+            [*messages, HumanMessage(content=LOCATE_INSTRUCTION)],
+            scope=f"req:{requirement_id}:locate",
+            max_steps=LOCATE_STEPS,
+            usage=deps.usage,
+        )
+        return _file_evidence(locate.executions, None)[:2]
 
     async def check_requirement(task: RequirementTask) -> ReviewState:
         requirement = task["requirement"]
@@ -230,6 +329,7 @@ def build_review_graph(
             "survey": survey_data,
             "scenarios": request.get("scenarios") or [],
             "similarity": request.get("similarity"),
+            "synthetic_data": synthetic_data_hint(f"{deps.run_id}:req:{requirement_id}"),
         }
         messages: list[BaseMessage] = [system, context_message(payload)]
         loop = await run_tool_loop(
@@ -272,10 +372,27 @@ def build_review_graph(
             )
             partial.append("Модель не вернула корректный результат по части требований")
 
+        if (
+            verdict.status is RequirementStatus.FAILED
+            and is_code_format(request["submission_format"])
+            and not _file_evidence(loop.executions, set(verdict.evidence_ids))
+        ):
+            located = await locate_violation(executor, loop.messages, requirement_id)
+            if located:
+                verdict = RequirementVerdict(
+                    requirement_id,
+                    verdict.status,
+                    verdict.explanation,
+                    [*verdict.evidence_ids, *located],
+                    verdict.assumptions,
+                )
+
         if loop.any_unavailable:
             errors = "; ".join(e.error or "" for e in loop.executions if e.unavailable)
-            confirmed = verdict.status is RequirementStatus.FAILED or (
-                verdict.status is RequirementStatus.PASSED and verdict.evidence_ids
+            # With a broken tool only a verdict backed by facts of this run stands; otherwise the model may
+            # have turned "the app did not answer" into a violation of the requirement.
+            confirmed = verdict.status in (RequirementStatus.FAILED, RequirementStatus.PASSED) and bool(
+                verdict.evidence_ids
             )
             if not confirmed:
                 verdict = RequirementVerdict(
@@ -313,24 +430,36 @@ def build_review_graph(
         return {"checked": checked}
 
     async def cross_check(state: ReviewState) -> ReviewState:
-        """Re-check `passed` verdicts against secret-exposure facts gathered anywhere in this run.
+        """Re-check `passed` and unresolved `not_checked` verdicts against secret-exposure facts of this run.
 
         Requirement branches run in parallel and each sees only its own tool calls: a branch for
         "do not return the password hash" may probe only a safe endpoint while another branch has
         already received the hash from POST /register. The facts come from tool results, never from
-        the model; this step can only downgrade a verdict, not upgrade it.
+        the model; this step can only turn a verdict into `failed`, never into `passed`. A branch that
+        probed wrong paths ends with `not_checked` while the leak is already on record: that is settled
+        here too. A tool failure is left as is.
         """
         checked = state.get("checked", [])
+        request = state["request"]
         evidence = await deps.journal.list_evidence([deps.run_id])
         facts = [
             {"id": str(e.id), "ref": e.ref, "excerpt": e.excerpt[:600]}
             for e in evidence
             if e.kind is EvidenceKind.HTTP and SECRET_FIELDS_NOTE in e.excerpt
         ]
-        passed = [v for v in checked if v["status"] == RequirementStatus.PASSED]
+        texts = {str(r["id"]): f"{r['text']} {r.get('check_hint') or ''}" for r in state["request"]["requirements"]}
+        # Only requirements about not disclosing secrets are re-checked: given leak facts, the model tends to
+        # "re-check" unrelated status-code requirements against other branches' responses and downgrade them.
+        reviewable = (RequirementStatus.PASSED.value, RequirementStatus.NOT_CHECKED.value)
+        passed = [
+            v
+            for v in checked
+            if v["status"] in reviewable
+            and not v.get("tool_failure")
+            and is_disclosure_requirement(texts.get(v["requirement_id"], ""))
+        ]
         if not facts or not passed:
             return {}
-        texts = {str(r["id"]): r["text"] for r in state["request"]["requirements"]}
         fact_ids = {f["id"] for f in facts}
         updated: dict[str, dict[str, Any]] = {}
         for verdict in passed:
@@ -338,10 +467,10 @@ def build_review_graph(
             payload = {
                 "task": "cross_check_requirement",
                 "instruction": (
-                    "Перепроверь вердикт `passed` с учётом фактов всего запуска. Факты — фактические "
+                    "Перепроверь вердикт с учётом фактов всего запуска. Факты — фактические "
                     "HTTP-ответы приложения, в которых были поля с секретами. Если хотя бы один факт "
                     "нарушает требование, верни `failed` и укажи id этого факта в evidence_ids. "
-                    "Если факты к требованию не относятся, верни `passed` с прежними evidence_ids."
+                    "Если факты к требованию не относятся, верни прежний статус с прежними evidence_ids."
                 ),
                 "requirement": {"id": verdict["requirement_id"], "text": texts.get(verdict["requirement_id"], "")},
                 "current_verdict": {"status": verdict["status"], "explanation": verdict["explanation"]},
@@ -365,12 +494,26 @@ def build_review_graph(
                 continue
             if out.status != RequirementStatus.FAILED.value:
                 continue
+            evidence_ids = [e for e in out.evidence_ids if e in allowed]
+            if is_code_format(request["submission_format"]):
+                # The fact of the leak came from another branch; the place in the code is looked up here.
+                ctx = await tool_context(request)
+                located = await locate_violation(
+                    executor_for(ctx, request, "cross_check"),
+                    [
+                        system,
+                        context_message({**payload, "verdict": {"status": "failed", "explanation": out.explanation}}),
+                    ],
+                    verdict["requirement_id"],
+                )
+                evidence_ids += located
+                allowed = allowed | set(located)
             downgraded = enforce_evidence(
                 RequirementVerdict(
                     verdict["requirement_id"],
                     RequirementStatus.FAILED,
                     out.explanation,
-                    [e for e in out.evidence_ids if e in allowed],
+                    evidence_ids,
                     out.assumptions,
                 ),
                 allowed,
@@ -394,7 +537,11 @@ def build_review_graph(
                 IndividualQuestionsOut,
                 [system, context_message(payload)],
                 method=deps.structured_method,
-                validate=lambda o: [] if o.questions else ["Нужен хотя бы один вопрос"],
+                validate=lambda o: (
+                    []
+                    if len(o.questions) >= min(MIN_QUESTIONS, deps.questions_count)
+                    else [f"Нужно {deps.questions_count} вопросов, получено {len(o.questions)}"]
+                ),
                 usage=deps.usage,
             )
             items = [q.model_dump() for q in out.questions[: deps.questions_count + 2]]
@@ -406,7 +553,9 @@ def build_review_graph(
 
     async def feedback(state: ReviewState) -> ReviewState:
         checked = state.get("checked", [])
-        targets = [v for v in checked if v["status"] != RequirementStatus.PASSED and not v["tool_failure"]]
+        # Only confirmed violations become remarks: `not_checked` says nothing about the work (launch error,
+        # unavailable model or tool) and must not reach the student as a problem of their solution.
+        targets = [v for v in checked if v["status"] == RequirementStatus.FAILED and not v["tool_failure"]]
         if not targets:
             return {"feedback": []}
         evidence = {str(e.id): e for e in await deps.journal.list_evidence([deps.run_id])}
@@ -474,6 +623,7 @@ def build_review_graph(
             questions=state.get("questions", []),
             feedback=state.get("feedback", []),
             partial_reason=partial_reason,
+            scenarios=_scenario_results(state, {str(e.id) for e in evidence_objects}),
         )
         emitter.step("finalize", "finished", "Отчёт сформирован")
         return {"result": result, "status": "partial" if partial_reason else "completed", "summary": summary}
@@ -483,6 +633,7 @@ def build_review_graph(
     graph.add_node("survey", survey)
     # The node receives the Send payload (RequirementTask) instead of the full state.
     graph.add_node("check_requirement", check_requirement)  # type: ignore[arg-type]
+    graph.add_node("check_scenario", check_scenario)  # type: ignore[arg-type]
     graph.add_node("verify_evidence", verify_evidence)
     graph.add_node("cross_check", cross_check)
     graph.add_node("questions", questions)
@@ -490,14 +641,71 @@ def build_review_graph(
     graph.add_node("finalize", finalize)
     graph.add_edge(START, "prepare")
     graph.add_edge("prepare", "survey")
-    graph.add_conditional_edges("survey", fan_out, ["check_requirement"])
+    graph.add_conditional_edges("survey", fan_out, ["check_requirement", "check_scenario"])
+    # Two plain edges, not a join: with no approved scenarios check_scenario never runs. Send branches of
+    # both nodes finish in the same superstep, so verify_evidence still runs once after all of them.
     graph.add_edge("check_requirement", "verify_evidence")
+    graph.add_edge("check_scenario", "verify_evidence")
     graph.add_edge("verify_evidence", "cross_check")
     graph.add_edge("cross_check", "questions")
     graph.add_edge("questions", "feedback")
     graph.add_edge("feedback", "finalize")
     graph.add_edge("finalize", END)
     return graph.compile(checkpointer=checkpointer)
+
+
+def _file_evidence(executions: list[Any], only: set[str] | None) -> list[str]:
+    """Ids of code evidence (file and lines), read ranges first; ``only`` limits them to the cited ones."""
+    found = [
+        (e.name != "repo_read_file", str(ev.id))
+        for e in executions
+        for ev in e.evidence
+        if ev.kind is EvidenceKind.FILE and (only is None or str(ev.id) in only)
+    ]
+    return [eid for _, eid in sorted(found, key=lambda x: x[0])]
+
+
+def synthetic_data_hint(scope: str) -> dict[str, str]:
+    """Checks run in parallel against one app, and a rerun meets the data of earlier runs in the same running
+    app: each branch of each run creates its own users, or a "new" email is already taken and 201 turns into 409.
+    The scope must include the run id."""
+    tag = hashlib.sha256(scope.encode()).hexdigest()[:8]
+    return {
+        "suffix": tag,
+        "rule": f"Создаваемые данные делай уникальными для этой проверки: email вида user-{tag}-1@example.test, "
+        f"user-{tag}-2@example.test; другие проверки идут параллельно в том же приложении.",
+    }
+
+
+_SECRET_WORDS = re.compile(
+    r"парол|password|хеш|hash|токен|token|секрет|secret|ключ|key|credential|учётн|учетн|персональн",
+    re.IGNORECASE,
+)
+
+
+def is_disclosure_requirement(text: str) -> bool:
+    """A requirement about secrets in responses: the only kind that run-wide leak facts can break."""
+    return bool(_SECRET_WORDS.search(text))
+
+
+def _scenario_results(state: ReviewState, valid_evidence: set[str]) -> list[dict[str, Any]]:
+    """One result per approved scenario, in the request order; missing branches are not_checked."""
+    by_id = {r["scenario_id"]: r for r in state.get("scenario_results", [])}
+    request = state["request"]
+    if not is_code_format(request["submission_format"]):
+        return []
+    results = []
+    for scenario in request.get("scenarios") or []:
+        sid = str(scenario.get("id"))
+        raw = by_id.get(sid) or {
+            "scenario_id": sid,
+            "title": str(scenario.get("title") or ""),
+            "status": "not_checked",
+            "explanation": f"{TOOL_FAILURE_PREFIX}: сценарий не выполнился",
+            "evidence_ids": [],
+        }
+        results.append({**raw, "evidence_ids": [e for e in raw["evidence_ids"] if e in valid_evidence]})
+    return results
 
 
 def _plain_summary(reply: str) -> str:

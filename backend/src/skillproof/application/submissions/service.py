@@ -67,10 +67,13 @@ class SubmissionService:
                     "submission.repo_not_public", "Репозиторий не найден или закрыт", {"repo_url": "not_public"}
                 )
         else:
+            is_archive = version.submission_format is SubmissionFormat.ARCHIVE
             if not data.file_id or data.repo_url:
-                raise ValidationError("submission.file.required", "Нужен файл работы", {"file_id": "required"})
+                message = "Выберите ZIP-архив проекта" if is_archive else "Нужен файл работы"
+                raise ValidationError("submission.file.required", message, {"file_id": "required"})
+            expected_kind = FileKind.PROJECT_ARCHIVE if is_archive else FileKind.SUBMISSION
             stored = await self._uow.files.get(data.file_id)
-            if stored is None or stored.kind is not FileKind.SUBMISSION or stored.uploaded_by != student_id:
+            if stored is None or stored.kind is not expected_kind or stored.uploaded_by != student_id:
                 raise ValidationError("submission.file.not_found", "Файл не найден", {"file_id": "not_found"})
             file_id = stored.id
 
@@ -78,21 +81,22 @@ class SubmissionService:
             submission = Submission(assignment_id=assignment.id, student_id=student_id)
             self._uow.submissions.add(submission)
             await self._uow.flush()
-        is_github = version.submission_format is SubmissionFormat.GITHUB
+        # GitHub and ZIP projects are deployed into a sandbox first; documents go straight to the review.
+        is_code = version.submission_format.is_code
         attempt = SubmissionAttempt(
             submission_id=submission.id,
             number=await self._uow.attempts.next_number(submission.id),
             assignment_version_id=version.id,
             kind=version.submission_format,
             submitted_at=now,
-            status=AttemptStatus.DEPLOYING if is_github else AttemptStatus.REVIEWING,
+            status=AttemptStatus.DEPLOYING if is_code else AttemptStatus.REVIEWING,
             repo_url=repo_url,
             file_id=file_id,
             comment=(data.comment or "").strip() or None,
         )
         self._uow.attempts.add(attempt)
         await self._uow.flush()
-        run = await self._new_run(attempt, number=1) if is_github else None
+        run = await self._new_run(attempt, number=1) if is_code else None
         submission.current_attempt_id = attempt.id
         await self._uow.commit()
 
@@ -106,7 +110,7 @@ class SubmissionService:
 
     async def rerun_pipeline(self, student_id: uuid.UUID, assignment_id: uuid.UUID) -> None:
         submission, attempt = await self._current_attempt(student_id, assignment_id)
-        if attempt.kind is not SubmissionFormat.GITHUB or attempt.status is not AttemptStatus.DEPLOY_FAILED:
+        if not attempt.kind.is_code or attempt.status is not AttemptStatus.DEPLOY_FAILED:
             raise ConflictError(
                 "pipeline.rerun.not_allowed", "Перезапуск доступен только после неудачного развёртывания"
             )

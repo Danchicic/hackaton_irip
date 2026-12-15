@@ -143,6 +143,7 @@ class AssignmentDraftDTO:
     deadline_date: date
     submission_format: SubmissionFormat
     methodology: FileInfo | None
+    template: FileInfo | None
     open_pool_visible: bool
     feedback_mode: FeedbackMode
     requirements: list[RequirementDTO]
@@ -174,8 +175,12 @@ class TeacherAssignmentDetail:
     version_number: int
     has_draft: bool
     open_pool_visible: bool
+    feedback_mode: FeedbackMode
     methodology: FileInfo | None
+    template: FileInfo | None
     counters: AssignmentCounters
+    version_id: uuid.UUID | None = None
+    requirements: list[RequirementDTO] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,6 +209,8 @@ class CreateAssignmentInput:
     deadline_date: date
     submission_format: SubmissionFormat
     methodology_file_id: uuid.UUID | None
+    template_file_id: uuid.UUID | None = None
+    feedback_mode: FeedbackMode = FeedbackMode.MANUAL
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,6 +242,8 @@ class ReplaceDraftInput:
     requirements: list[RequirementInput]
     questions: list[QuestionInput]
     publish: bool
+    template_file_id: uuid.UUID | None = None
+    feedback_mode: FeedbackMode = FeedbackMode.MANUAL
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,7 +257,9 @@ class PatchDraftInput:
     deadline_date: date | None = None
     submission_format: SubmissionFormat | None = None
     methodology_file_id: uuid.UUID | None = None
+    template_file_id: uuid.UUID | None = None
     open_pool_visible: bool | None = None
+    feedback_mode: FeedbackMode | None = None
 
 
 @dataclass(frozen=True, slots=True)

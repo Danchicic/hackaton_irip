@@ -44,4 +44,6 @@ def student_status(attempt_status: AttemptStatus | None, graded: bool) -> Studen
         return StudentWorkStatus.DEPLOY_FAILED
     if graded:
         return StudentWorkStatus.GRADED
+    if attempt_status is AttemptStatus.REVIEWED:
+        return StudentWorkStatus.CHECKED
     return StudentWorkStatus.REVIEWING

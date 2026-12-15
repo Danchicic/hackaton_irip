@@ -5,7 +5,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage
 
-from skillproof_agents.infrastructure.llm.fake import assignment, assistant, review
+from skillproof_agents.infrastructure.llm.fake import assignment, assistant, profile, review
 from skillproof_agents.infrastructure.llm.fake.common import (
     context_index,
     extract_context,
@@ -25,7 +25,7 @@ def _tool_call(name: str, args: dict[str, Any]) -> AIMessage:
 
 class FakeBrain:
     def respond(self, messages: list[BaseMessage], tool_names: list[str], tool_choice: Any) -> AIMessage:
-        ctx = extract_context(messages)
+        ctx = _scenario_as_requirement(extract_context(messages))
         task = ctx.get("task", "")
         start = context_index(messages)
         turn = observations(messages[start + 1 :] if start >= 0 else messages)
@@ -69,4 +69,22 @@ class FakeBrain:
                 return review.individual_questions(ctx)
             case "StudentFeedbackOut":
                 return review.student_feedback(ctx)
+            case "ObservationsOut":
+                return profile.observations(ctx)
         raise ValueError(f"fake model has no structured output for {schema}")
+
+
+def _scenario_as_requirement(ctx: dict[str, Any]) -> dict[str, Any]:
+    """The fake model runs an approved scenario like a requirement made of its steps and expectation."""
+    if ctx.get("task") != "run_scenario":
+        return ctx
+    scenario = ctx.get("scenario") or {}
+    text = " ".join(
+        [str(scenario.get("title") or ""), *map(str, scenario.get("steps") or []), str(scenario.get("expected") or "")]
+    )
+    return {
+        **ctx,
+        "task": "check_requirement",
+        "submission_format": "github",
+        "requirement": {"id": scenario.get("id"), "text": text},
+    }

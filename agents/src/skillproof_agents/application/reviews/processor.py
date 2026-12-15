@@ -6,7 +6,7 @@ from uuid import UUID
 
 import structlog
 
-from skillproof_agents.application.dto import IndividualQuestionsRequest, ReviewRequest
+from skillproof_agents.application.dto import IndividualQuestionsRequest, ReviewRequest, is_code_format
 from skillproof_agents.application.graphs.common.llm import StructuredOutputError, TokenUsage
 from skillproof_agents.application.graphs.review.graph import (
     TOOL_FAILURE_PREFIX,
@@ -14,6 +14,7 @@ from skillproof_agents.application.graphs.review.graph import (
     build_review_graph,
 )
 from skillproof_agents.application.interfaces.queue import ClaimedRun
+from skillproof_agents.application.profile.service import ProfileService
 from skillproof_agents.application.prompts import load_prompt
 from skillproof_agents.application.reviews.more_questions import generate_more_questions
 from skillproof_agents.application.reviews.result import build_review_result
@@ -27,10 +28,19 @@ logger = structlog.get_logger(__name__)
 
 
 class ReviewProcessor:
-    def __init__(self, runtime: GraphRuntime) -> None:
+    """Executes every queued run kind: reviews, extra individual questions and teacher profile updates."""
+
+    def __init__(self, runtime: GraphRuntime, profile: ProfileService | None = None) -> None:
         self._rt = runtime
+        self._profile = profile
 
     async def process(self, claimed: ClaimedRun) -> None:
+        # Every log line of the run (model calls, tool calls) carries its id: the link from a call to its run.
+        run = claimed.run
+        with structlog.contextvars.bound_contextvars(run_id=str(run.id), operation=run.operation.value):
+            await self._process(claimed)
+
+    async def _process(self, claimed: ClaimedRun) -> None:
         run = claimed.run
         log = logger.bind(run_id=str(run.id), agent=run.agent.value, attempt_id=run.context.get("attempt_id"))
         if claimed.recovered and run.recovery_count > self._rt.limits.max_recoveries:
@@ -45,6 +55,9 @@ class ReviewProcessor:
                 await self._review(run, recovered=claimed.recovered)
             elif run.operation is RunOperation.INDIVIDUAL_QUESTIONS:
                 await self._more_questions(run)
+            elif run.operation is RunOperation.PROFILE_UPDATE and self._profile is not None:
+                result = await self._profile.process(run)
+                await self._finish(run, RunStatus.COMPLETED, result, None, None, [])
             else:
                 raise AgentRunError("run.unsupported", f"Операция {run.operation} не выполняется обработчиком")
         except AgentRunError as exc:
@@ -71,7 +84,7 @@ class ReviewProcessor:
             calls = await self._rt.journal.list_calls(run.id)
             blocked = {c.scope for c in calls if c.status is ToolCallStatus.UNKNOWN}
         sandbox = None
-        if request.submission_format == "github" and request.sandbox is not None:
+        if is_code_format(request.submission_format) and request.sandbox is not None:
             sandbox = self._rt.sandboxes.create(request.sandbox, run_id=run.id)
         emitter = RunEmitter(run.id, None)
         deps = ReviewDeps(

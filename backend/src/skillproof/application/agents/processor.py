@@ -26,7 +26,7 @@ from skillproof.application.interfaces.uow import UnitOfWork
 from skillproof.application.pipeline.runner import PipelineService
 from skillproof.application.submissions.common import notify_submission
 from skillproof.config import Settings
-from skillproof.domain.assignments.entities import CheckScenario, SubmissionFormat, VersionStatus
+from skillproof.domain.assignments.entities import CheckScenario, VersionStatus
 from skillproof.domain.reviews.entities import AgentChat, AgentRequest, AgentRequestKind, RunStatus
 
 logger = structlog.get_logger()
@@ -277,7 +277,7 @@ class AgentRequestProcessor:
             return None
         sandbox_access = None
         document = None
-        if attempt.kind is SubmissionFormat.GITHUB:
+        if attempt.kind.is_code:
 
             async def on_status(status: str) -> None:
                 await self._publish(request, chat, "sandbox.status", {"status": status})
@@ -305,7 +305,11 @@ class AgentRequestProcessor:
             stored = await self._uow.files.get(attempt.file_id)
             document = await self._files.agent_link(stored) if stored else None
         chat_payload = SubmissionChatInput(
-            attempt_id=attempt.id, text=str(request.payload.get("text", "")), sandbox=sandbox_access, document=document
+            attempt_id=attempt.id,
+            text=str(request.payload.get("text", "")),
+            sandbox=sandbox_access,
+            document=document,
+            submission_format=attempt.kind.value,
         )
         return lambda: self._agents.stream_submission_message(session_id(), chat_payload, key)
 

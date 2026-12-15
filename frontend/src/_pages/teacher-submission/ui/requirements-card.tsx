@@ -14,6 +14,7 @@ import { Spinner } from "@/shared/ui/spinner"
 
 import { useRerunReview } from "../api/mutations"
 import type { RequirementCheck, TeacherSubmission } from "../model/metrics"
+import { useOpenSource } from "./source-viewer"
 
 function StatusIcon({ status }: { status: RequirementCheck["status"] }) {
   const common = "mt-0.5 size-[18px] flex-none"
@@ -35,7 +36,10 @@ function statusLine(label: string, explanation: string | null): string {
   return explanation.toLowerCase().startsWith(label.toLowerCase()) ? explanation : `${label} · ${explanation}`
 }
 
-function RequirementItem({ item }: { item: RequirementCheck }) {
+type CheckItem = Pick<RequirementCheck, "text" | "status" | "explanation" | "evidence">
+
+function RequirementItem({ item }: { item: CheckItem }) {
+  const openSource = useOpenSource()
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const evidence = toEvidenceList(item.evidence)
@@ -54,7 +58,7 @@ function RequirementItem({ item }: { item: RequirementCheck }) {
         {open && (
           <div id={panelId} className="mt-2 flex flex-col gap-2 text-[13px]">
             {item.explanation && !failed && !notChecked && <p className="m-0 text-muted-foreground">{item.explanation}</p>}
-            <EvidenceList items={evidence} />
+            <EvidenceList items={evidence} onOpenFile={openSource} />
           </div>
         )}
       </div>
@@ -139,6 +143,24 @@ function Notice({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Утверждённые сценарии проверок, выполненные ReviewAgent на этой сдаче, — отдельно от требований. */
+function ScenarioChecks({ submission }: { submission: TeacherSubmission }) {
+  if (submission.scenarios.length === 0) return null
+  return (
+    <section aria-label="Сохранённые проверки" className="mt-4 border-t border-border-subtle pt-3">
+      <h3 className="m-0 text-sm font-semibold">Сохранённые проверки</h3>
+      <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">
+        Сценарии, которые вы утвердили для задания: агент выполнил их на этой сдаче. Студент их не видит.
+      </p>
+      <ul className="m-0 mt-1 flex list-none flex-col p-0">
+        {submission.scenarios.map((item, index) => (
+          <RequirementItem key={item.scenario_id ?? index} item={{ ...item, text: item.title }} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** «Прохождение требований»: результат ReviewAgent по каждому требованию с пояснением и подтверждениями. */
 export function RequirementsCard({ submission }: { submission: TeacherSubmission }) {
   return (
@@ -153,6 +175,7 @@ export function RequirementsCard({ submission }: { submission: TeacherSubmission
             ))}
         </ul>
       )}
+      <ScenarioChecks submission={submission} />
     </SectionCard>
   )
 }

@@ -3,7 +3,7 @@ review completion and chat sessions the agent service does not know."""
 
 import uuid
 from collections.abc import AsyncIterator
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,10 +12,18 @@ import pytest
 from dishka import AsyncContainer
 
 from skillproof.application.agents.processor import AgentRequestProcessor
-from skillproof.application.dto.agents import AgentEvent, AgentRunState, AssignmentChatInput, DraftSnapshot
+from skillproof.application.dto.agents import (
+    AgentEvent,
+    AgentRunState,
+    AssignmentChatInput,
+    DraftSnapshot,
+    PreferenceConfirmationData,
+    PreferenceData,
+)
 from skillproof.application.interfaces.agents import AgentClient
 from skillproof.application.interfaces.events import EventPublisher
-from skillproof.application.interfaces.tasks import PROCESS_AGENT_REQUEST, START_REVIEW, TaskQueue
+from skillproof.application.interfaces.tasks import PROCESS_AGENT_REQUEST, START_REVIEW, SYNC_MEMORY_RULES, TaskQueue
+from skillproof.application.memory.profile import ProfileService
 from skillproof.application.reviews.review import ReviewService
 from skillproof.config import Settings
 from skillproof.domain.reviews.entities import RunStatus
@@ -180,8 +188,8 @@ async def test_review_completion_marks_attempt_reviewed(
     status_events = [d for _, e, d in publisher.events if e == "submission.status_changed"]
     assert status_events
     assert status_events[-1]["status"] == "reviewed"
-    # Section 4.4: without a grade the student still sees «На проверке».
-    assert sid["status"] == "reviewing"
+    # Section 4.4: the automatic check is over, the grade is not set yet → «Автопроверка завершена».
+    assert sid["status"] == "checked"
     teacher_rows = (await client.get(f"/api/teacher/assignments/{aid}/submissions", headers=t1)).json()
     submission_id = next(r["submission_id"] for r in teacher_rows["items"] if r.get("submission_id"))
     detail = (await client.get(f"/api/teacher/submissions/{submission_id}", headers=t1)).json()
@@ -222,3 +230,60 @@ async def test_unknown_agent_session_is_recreated(
     assert session_id in stub.sessions
     finished = [d for _, e, d in (await events(container)).events if e == "run.finished"]
     assert finished[-1]["status"] == "completed"
+
+
+async def test_publication_hands_context_to_profile_update_and_teacher_manages_preferences(
+    client: httpx.AsyncClient, container: AsyncContainer, stub: StubAgentClient
+) -> None:
+    t1, t2 = await login(client, "t1"), await login(client, "t2")
+    aid = await create_assignment(client, t1, "Profile context")
+    base = f"/api/teacher/assignments/{aid}/draft"
+    assert (await client.post(f"{base}/requirements", headers=t1, json={"text": "Есть отчёт"})).status_code == 201
+    assert (await client.post(f"/api/teacher/assignments/{aid}/publish", headers=t1)).status_code == 200
+
+    queue = await container.get(TaskQueue)
+    assert isinstance(queue, RecordingTaskQueue)
+    version_id = [kw for task, kw in queue.tasks if task == SYNC_MEMORY_RULES][-1]["version_id"]
+    stub.profile_updates.clear()
+    for _ in range(2):  # redelivered task: the same idempotency key, so the agents start one run
+        async with container() as request:
+            await (await request.get(ProfileService)).publish(uuid.UUID(version_id))
+    (key, payload), (key2, _) = stub.profile_updates
+    assert key == key2 == f"profile:{version_id}"
+    assert str(payload.assignment_id) == aid
+    assert payload.version_number == 1
+    assert [r.text for r in payload.requirements] == ["Есть отчёт"]
+    assert [s["kind"] for s in payload.requirements[0].sources] == ["manual"]
+
+    preference = PreferenceData(
+        id="p-1",
+        scope="general",
+        discipline_id=None,
+        kind="verification",
+        statement="Проверять сохранность состояния после отказа",
+        applies_when="Операция может быть отклонена",
+        action="Сравнить состояние до и после",
+        state="active",
+        state_reason=None,
+        version=2,
+        edited_by_teacher=False,
+        confirmations=[
+            PreferenceConfirmationData(aid, str(payload.discipline_id), str(payload.version_id), 1, 1),
+        ],
+        updated_at=datetime.now(UTC),
+    )
+    stub.preferences["p-1"] = (payload.teacher_id, preference)
+    listed = (await client.get("/api/teacher/profile/preferences", headers=t1)).json()["items"]
+    assert [p["id"] for p in listed] == ["p-1"]
+    assert listed[0]["basis"][0]["assignment_title"] == "Profile context"
+    assert (await client.get("/api/teacher/profile/preferences", headers=t2)).json()["items"] == []
+
+    patched = await client.patch(
+        "/api/teacher/profile/preferences/p-1", headers=t1, json={"action": "Сравнить список до и после"}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["edited_by_teacher"] is True
+    assert patched.json()["version"] == 3
+    assert (await client.delete("/api/teacher/profile/preferences/p-1", headers=t2)).status_code == 404
+    assert (await client.delete("/api/teacher/profile/preferences/p-1", headers=t1)).status_code == 204
+    assert (await client.get("/api/teacher/profile/preferences", headers=t1)).json()["items"] == []

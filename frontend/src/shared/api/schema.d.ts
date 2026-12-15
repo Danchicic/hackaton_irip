@@ -421,6 +421,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/teacher/assignments/{assignment_id}/similarity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Пары похожих сдач с совпавшими фрагментами (шаблон исключён). Сигнал для защиты, не вывод */
+        get: operations["getSimilarityReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teacher/assignments/{assignment_id}/similarity/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Запустить сравнение»: пересчитать сходство всех текущих сдач работы */
+        post: operations["runSimilarity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teacher/submissions/{submission_id}": {
         parameters: {
             query?: never;
@@ -679,6 +713,75 @@ export interface paths {
         patch: operations["updateMemoryRule"];
         trace?: never;
     };
+    "/api/teacher/profile/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Предпочтения из профиля */
+        get: operations["listPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teacher/profile/preferences/{preference_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Удалить предпочтение: оно перестаёт влиять на новые черновики */
+        delete: operations["deletePreference"];
+        options?: never;
+        head?: never;
+        /** Исправить предпочтение */
+        patch: operations["updatePreference"];
+        trace?: never;
+    };
+    "/api/teacher/submissions/{submission_id}/source/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Файлы проверенной версии работы (текущая попытка или `attempt_id`) */
+        get: operations["getSubmissionSourceTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teacher/submissions/{submission_id}/source/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Текст файла проверенной версии — для перехода от подтверждения к коду */
+        get: operations["getSubmissionSourceFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/student/disciplines": {
         parameters: {
             query?: never;
@@ -879,6 +982,13 @@ export interface components {
             submission_format: components["schemas"]["SubmissionFormat"];
             /** Methodology File Id */
             methodology_file_id?: string | null;
+            /**
+             * Template File Id
+             * @description ZIP стартового кода (`kind=template`)
+             */
+            template_file_id?: string | null;
+            /** @default manual */
+            feedback_mode: components["schemas"]["FeedbackMode"];
         };
         /** AssignmentDraft */
         AssignmentDraft: {
@@ -915,8 +1025,11 @@ export interface components {
             deadline_date: string;
             submission_format: components["schemas"]["SubmissionFormat"];
             methodology: components["schemas"]["FileInfo"] | null;
+            /** @description Стартовый код (ZIP), исключается при сравнении сдач */
+            template: components["schemas"]["FileInfo"] | null;
             /** Open Pool Visible */
             open_pool_visible: boolean;
+            /** @description `auto` — студент сразу видит ограниченные замечания автопроверки; `manual` — замечания и вопросы видны после публикации преподавателем */
             feedback_mode: components["schemas"]["FeedbackMode"];
             /** Requirements */
             requirements: components["schemas"]["Requirement"][];
@@ -1031,9 +1144,9 @@ export interface components {
             commit_sha: string | null;
             /** Comment */
             comment: string | null;
-            /** @description Файл работы (формат «файл») */
+            /** @description Загруженный файл работы: документ или исходный ZIP проекта */
             file: components["schemas"]["FileInfo"] | null;
-            /** @description Архив проверенного коммита (формат GitHub) */
+            /** @description Проверяемый снимок исходников: архив коммита (GitHub) или нормализованный ZIP (`archive`) */
             archive: components["schemas"]["FileInfo"] | null;
         };
         /**
@@ -1049,7 +1162,7 @@ export interface components {
              * @description PDF, DOCX или TXT
              */
             file: string;
-            /** @description `methodology` или `submission` */
+            /** @description `methodology`, `template` (ZIP стартового кода), `submission` (документ) или `project_archive` (ZIP проекта) */
             kind: components["schemas"]["FileKind"];
         };
         /** ChatAccepted */
@@ -1113,16 +1226,10 @@ export interface components {
             /** Run Id */
             run_id?: string | null;
             run_status?: components["schemas"]["RunStatus"] | null;
-            /**
-             * Steps
-             * @default []
-             */
-            steps: components["schemas"]["ChatStep"][];
-            /**
-             * Evidence
-             * @default []
-             */
-            evidence: components["schemas"]["ChatEvidence"][];
+            /** Steps */
+            steps?: components["schemas"]["ChatStep"][];
+            /** Evidence */
+            evidence?: components["schemas"]["ChatEvidence"][];
             /** Draft */
             draft?: {
                 [key: string]: unknown;
@@ -1179,8 +1286,14 @@ export interface components {
              * @description `null` — убрать методичку
              */
             methodology_file_id?: string | null;
+            /**
+             * Template File Id
+             * @description `null` — убрать стартовый код
+             */
+            template_file_id?: string | null;
             /** Open Pool Visible */
             open_pool_visible?: boolean | null;
+            feedback_mode?: components["schemas"]["FeedbackMode"] | null;
         };
         /** DraftReplace */
         DraftReplace: {
@@ -1204,8 +1317,12 @@ export interface components {
             submission_format: components["schemas"]["SubmissionFormat"];
             /** Methodology File Id */
             methodology_file_id?: string | null;
+            /** Template File Id */
+            template_file_id?: string | null;
             /** Open Pool Visible */
             open_pool_visible: boolean;
+            /** @default manual */
+            feedback_mode: components["schemas"]["FeedbackMode"];
             /** Requirements */
             requirements: components["schemas"]["RequirementInput"][];
             /** Questions */
@@ -1294,12 +1411,17 @@ export interface components {
              * @description Число страниц; `null`, пока не известно
              */
             page_count: number | null;
+            /**
+             * Sha256
+             * @description SHA-256 содержимого; для архива работы — идентификатор версии исходников
+             */
+            sha256: string;
         };
         /**
          * FileKind
          * @enum {string}
          */
-        FileKind: "methodology" | "submission" | "submission_archive" | "pipeline_log";
+        FileKind: "methodology" | "submission" | "submission_archive" | "project_archive" | "template" | "pipeline_log";
         /** FileLimit */
         FileLimit: {
             kind: components["schemas"]["FileKind"];
@@ -1554,6 +1676,77 @@ export interface components {
             error_excerpt: string | null;
         };
         /**
+         * Preference
+         * @description Preference inferred from the teacher's chats; `basis` lists the assignments that confirm it.
+         */
+        Preference: {
+            /** Id */
+            id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "general" | "subject";
+            /** Discipline Id */
+            discipline_id: string | null;
+            /** Discipline Name */
+            discipline_name: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "formulation" | "verification";
+            /** Statement */
+            statement: string;
+            /** Applies When */
+            applies_when: string;
+            /** Action */
+            action: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "observed" | "active" | "suspended";
+            /** State Reason */
+            state_reason: string | null;
+            /** Version */
+            version: number;
+            /** Edited By Teacher */
+            edited_by_teacher: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Basis */
+            basis: components["schemas"]["PreferenceBasis"][];
+        };
+        /** PreferenceBasis */
+        PreferenceBasis: {
+            /** Assignment Id */
+            assignment_id: string | null;
+            /** Assignment Title */
+            assignment_title: string | null;
+            /** Discipline Name */
+            discipline_name: string | null;
+            /** Version Number */
+            version_number: number;
+        };
+        /** PreferenceList */
+        PreferenceList: {
+            /** Items */
+            items: components["schemas"]["Preference"][];
+        };
+        /** PreferencePatch */
+        PreferencePatch: {
+            /** Statement */
+            statement?: string | null;
+            /** Applies When */
+            applies_when?: string | null;
+            /** Action */
+            action?: string | null;
+        };
+        /**
          * ProblemDetails
          * @description RFC 9457 Problem Details. `code` — машинный код ошибки.
          */
@@ -1767,7 +1960,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "methodology" | "memory" | "chat" | "manual";
+            kind: "methodology" | "memory" | "chat" | "manual" | "profile";
             /**
              * Label
              * @description Например «Раздел 2 методички»
@@ -1853,6 +2046,20 @@ export interface components {
              */
             created_at: string;
         };
+        /** ScenarioCheck */
+        ScenarioCheck: {
+            /** Scenario Id */
+            scenario_id: string | null;
+            /** Title */
+            title: string;
+            status: components["schemas"]["RequirementResultStatus"];
+            /** Explanation */
+            explanation: string | null;
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            }[];
+        };
         /** ScenarioList */
         ScenarioList: {
             /** Items */
@@ -1883,11 +2090,121 @@ export interface components {
              */
             ends_on: string;
         };
+        /** SimilarityFragment */
+        SimilarityFragment: {
+            a: components["schemas"]["SimilarityPlace"];
+            b: components["schemas"]["SimilarityPlace"];
+            /** Tokens */
+            tokens: number;
+        };
         /**
          * SimilarityLevel
          * @enum {string}
          */
         SimilarityLevel: "low" | "moderate" | "high";
+        /** SimilarityPair */
+        SimilarityPair: {
+            a: components["schemas"]["SimilaritySide"];
+            b: components["schemas"]["SimilaritySide"];
+            /**
+             * Percent
+             * @description Доля собственного кода (без шаблона), совпавшего с другой работой
+             */
+            percent: number;
+            level: components["schemas"]["SimilarityLevel"];
+            /**
+             * Fragments
+             * @description Совпавшие фрагменты: файл и строки в обеих версиях
+             */
+            fragments: components["schemas"]["SimilarityFragment"][];
+        };
+        /** SimilarityPlace */
+        SimilarityPlace: {
+            /** Path */
+            path: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        };
+        /** SimilarityReport */
+        SimilarityReport: {
+            /**
+             * Template Excluded
+             * @description Шаблон преподавателя задан и исключён из сравнения
+             */
+            template_excluded: boolean;
+            /**
+             * Compared
+             * @description Сколько текущих сдач уже сравнено
+             */
+            compared: number;
+            /** Pairs */
+            pairs: components["schemas"]["SimilarityPair"][];
+        };
+        /** SimilarityRunResult */
+        SimilarityRunResult: {
+            /** Compared */
+            compared: number;
+        };
+        /** SimilaritySide */
+        SimilaritySide: {
+            /**
+             * Submission Id
+             * Format: uuid
+             */
+            submission_id: string;
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            student: components["schemas"]["StudentRef"];
+        };
+        /** SourceFile */
+        SourceFile: {
+            source: components["schemas"]["SourceVersion"];
+            /** Path */
+            path: string;
+            /**
+             * Content
+             * @description Текст файла (UTF-8); пусто для бинарного
+             */
+            content: string;
+            /** Total Lines */
+            total_lines: number;
+            /**
+             * Truncated
+             * @description Файл обрезан до 512 КБ
+             */
+            truncated: boolean;
+            /** Binary */
+            binary: boolean;
+        };
+        /** SourceTree */
+        SourceTree: {
+            source: components["schemas"]["SourceVersion"];
+            /**
+             * Files
+             * @description Пути файлов проверенной версии
+             */
+            files: string[];
+        };
+        /** SourceVersion */
+        SourceVersion: {
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /** Attempt Number */
+            attempt_number: number;
+            /**
+             * Version
+             * @description Коммит проверенной версии или `sha256:<архив>` для ZIP
+             */
+            version: string;
+        };
         /**
          * StageCode
          * @enum {string}
@@ -1994,7 +2311,7 @@ export interface components {
             /** Commit Sha */
             commit_sha: string | null;
             file: components["schemas"]["FileInfo"] | null;
-            /** @description Архив проверенного коммита; `null`, пока клонирование не прошло */
+            /** @description Проверяемый снимок исходников (архив коммита GitHub или нормализованный ZIP); `null`, пока этап получения исходников не прошёл */
             archive: components["schemas"]["FileInfo"] | null;
         };
         /** StudentAttemptBrief */
@@ -2169,7 +2486,7 @@ export interface components {
          * @description What the student sees (section 4.4).
          * @enum {string}
          */
-        StudentWorkStatus: "not_submitted" | "deploying" | "deploy_failed" | "reviewing" | "graded";
+        StudentWorkStatus: "not_submitted" | "deploying" | "deploy_failed" | "reviewing" | "checked" | "graded";
         /** SubmissionChatMessageCreate */
         SubmissionChatMessageCreate: {
             /** Text */
@@ -2199,7 +2516,7 @@ export interface components {
          * SubmissionFormat
          * @enum {string}
          */
-        SubmissionFormat: "github" | "file";
+        SubmissionFormat: "github" | "archive" | "file";
         /** SubmissionMetrics */
         SubmissionMetrics: {
             /** Similarity Percent */
@@ -2249,7 +2566,20 @@ export interface components {
             has_draft: boolean;
             /** Open Pool Visible */
             open_pool_visible: boolean;
+            feedback_mode: components["schemas"]["FeedbackMode"];
             methodology: components["schemas"]["FileInfo"] | null;
+            template: components["schemas"]["FileInfo"] | null;
+            /**
+             * Version Id
+             * Format: uuid
+             * @description Опубликованная версия задания
+             */
+            version_id: string;
+            /**
+             * Requirements
+             * @description Требования опубликованной версии с источниками
+             */
+            requirements: components["schemas"]["Requirement"][];
             counters: components["schemas"]["AssignmentCounters"];
         };
         /** TeacherAssignmentList */
@@ -2322,6 +2652,11 @@ export interface components {
             /** Chat Id */
             chat_id: string | null;
             grade: components["schemas"]["GradeInfo"] | null;
+            /**
+             * Scenarios
+             * @description Утверждённые сценарии проверок, выполненные в последней проверке (только преподавателю)
+             */
+            scenarios: components["schemas"]["ScenarioCheck"][];
         };
         /** TeachingLoad */
         TeachingLoad: {
@@ -4899,6 +5234,158 @@ export interface operations {
             };
         };
     };
+    getSimilarityReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarityReport"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    runSimilarity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarityRunResult"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getTeacherSubmission: {
         parameters: {
             query?: never;
@@ -6241,6 +6728,391 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryRule"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferenceList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deletePreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preference_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updatePreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preference_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preference"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSubmissionSourceTree: {
+        parameters: {
+            query?: {
+                attempt_id?: string | null;
+            };
+            header?: never;
+            path: {
+                submission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceTree"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSubmissionSourceFile: {
+        parameters: {
+            query: {
+                path: string;
+                attempt_id?: string | null;
+            };
+            header?: never;
+            path: {
+                submission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceFile"];
                 };
             };
             /** @description Bad request */

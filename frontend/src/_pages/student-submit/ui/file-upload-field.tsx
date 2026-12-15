@@ -12,7 +12,7 @@ import { Button } from "@/shared/ui/button";
 import { FileTile } from "@/shared/ui/file-tile";
 import { Progress } from "@/shared/ui/progress";
 
-import { uploadSubmissionFile } from "../api/files";
+import { uploadSubmissionFile, type SubmissionUploadKind } from "../api/files";
 import { acceptAttribute, checkFile, describeExtensions } from "../model/file-check";
 
 type UploadedFile = ApiSchema<"UploadedFile">;
@@ -23,6 +23,19 @@ const UPLOAD_ERRORS: Record<string, string> = {
   "file.unsupported_type": "Этот тип файла не поддерживается: загрузите PDF, DOCX или TXT",
 };
 
+const ARCHIVE_ERRORS: Record<string, string> = {
+  "file.too_large": "Архив слишком большой",
+  "file.unsupported_type": "Нужен архив ZIP",
+  "file.archive.corrupted": "Архив повреждён — соберите ZIP заново",
+  "file.archive.bad_path": "В архиве есть пути за пределами проекта (../ или абсолютные)",
+  "file.archive.symlink": "В архиве есть символические ссылки — уберите их",
+  "file.archive.too_many_files": "В архиве слишком много файлов",
+  "file.archive.too_large_unpacked": "Распакованный архив слишком большой",
+  "file.archive.suspicious_ratio": "Архив подозрительно сильно сжат",
+  "file.archive.encrypted": "Архив защищён паролем",
+  "file.archive.empty": "В архиве нет файлов",
+};
+
 type FileUploadFieldProps = {
   /** Ограничения `kind=submission` из `GET /api/files/limits`. */
   limit: FileLimit | undefined;
@@ -30,8 +43,13 @@ type FileUploadFieldProps = {
   onChange: (fileId: string) => void;
   /** Ошибка загрузки — показывает форма у поля. */
   onError: (message: string) => void;
+  /** Загрузка идёт: форма не даёт отправить работу без `file_id`. */
+  onUploadingChange?: (uploading: boolean) => void;
   invalid?: boolean;
   describedBy?: string;
+  /** `project_archive` — ZIP проекта для формата «ZIP-архив». */
+  kind?: SubmissionUploadKind;
+  label?: string;
 };
 
 /**
@@ -39,7 +57,16 @@ type FileUploadFieldProps = {
  * с прогрессом, «Удалить» и замена выбором нового файла.
  * Файл, удалённый до отправки, backend уберёт сам (`reap_orphan_files`).
  */
-export function FileUploadField({ limit, onChange, onError, invalid, describedBy }: FileUploadFieldProps) {
+export function FileUploadField({
+  limit,
+  onChange,
+  onError,
+  onUploadingChange,
+  invalid,
+  describedBy,
+  kind = "submission",
+  label = "Файл работы",
+}: FileUploadFieldProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -49,15 +76,18 @@ export function FileUploadField({ limit, onChange, onError, invalid, describedBy
 
   const upload = useMutation({
     mutationFn: ({ file, signal }: { file: File; signal: AbortSignal }) =>
-      uploadSubmissionFile(file, setProgress, signal),
+      uploadSubmissionFile(file, setProgress, signal, kind),
     onSuccess: (file) => {
       setUploaded(file);
       onChange(file.id);
     },
+    onSettled: (_data, _error, { signal }) => {
+      if (!signal.aborted) onUploadingChange?.(false);
+    },
     onError: (error, { signal }) => {
       // отменённая загрузка (замена файла, «Отменить») — не ошибка
       if (signal.aborted) return;
-      onError(getErrorMessage(error, UPLOAD_ERRORS));
+      onError(getErrorMessage(error, kind === "project_archive" ? ARCHIVE_ERRORS : UPLOAD_ERRORS));
     },
   });
 
@@ -74,6 +104,7 @@ export function FileUploadField({ limit, onChange, onError, invalid, describedBy
     const controller = new AbortController();
     abortRef.current = controller;
     setProgress(0);
+    onUploadingChange?.(true);
     upload.mutate({ file, signal: controller.signal });
   };
 
@@ -82,6 +113,7 @@ export function FileUploadField({ limit, onChange, onError, invalid, describedBy
     abortRef.current = null;
     upload.reset();
     setUploaded(null);
+    onUploadingChange?.(false);
     onChange("");
   };
 
@@ -90,7 +122,7 @@ export function FileUploadField({ limit, onChange, onError, invalid, describedBy
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={inputId} className="text-[13px] font-medium">
-        Файл работы
+        {label}
       </label>
       <div
         className={cn(

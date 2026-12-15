@@ -17,6 +17,7 @@ from skillproof.application.dto.submissions import (
     AttemptHistoryItem,
     FeedbackItemDTO,
     IndividualQuestionsDTO,
+    SimilarityReportDTO,
     StudentAssignmentDTO,
     StudentDisciplineAssignments,
     StudentDisciplineCard,
@@ -57,6 +58,9 @@ class TeacherAssignmentQueries(ABC):
 
     @abstractmethod
     async def scenarios(self, teacher_id: uuid.UUID, assignment_id: uuid.UUID) -> list[ScenarioDTO]: ...
+
+    @abstractmethod
+    async def similarity(self, teacher_id: uuid.UUID, assignment_id: uuid.UUID) -> SimilarityReportDTO: ...
 
 
 class TeacherSubmissionQueries(ABC):

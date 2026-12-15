@@ -146,8 +146,9 @@ class MemoryService:
                 count += 1
         return count
 
-    async def rules_for_context(self, teacher_id: str, discipline_id: str, limit: int = 50) -> list[dict[str, Any]]:
-        rules = await self.list_rules(teacher_id, discipline_id)
+    async def rules_for_context(self, teacher_id: str, discipline_id: str, limit: int = 200) -> list[dict[str, Any]]:
+        """Explicit discipline rules of this teacher; legacy requirement copies are not rules."""
+        rules = [r for r in await self.list_rules(teacher_id, discipline_id) if not r.is_legacy_requirement_copy]
         return [_public(r) for r in rules[:limit]]
 
     async def search(self, teacher_id: str, discipline_id: str, query: str, limit: int = 5) -> list[dict[str, Any]]:
@@ -168,6 +169,7 @@ class MemoryService:
             # Stale or foreign points are dropped: version and ownership come from PostgreSQL.
             if (
                 rule is None
+                or rule.is_legacy_requirement_copy
                 or not rule.is_active
                 or rule.version != hit.version
                 or rule.teacher_id != teacher_id
@@ -182,7 +184,7 @@ class MemoryService:
     async def _keyword_fallback(
         self, teacher_id: str, discipline_id: str, query: str, limit: int
     ) -> list[dict[str, Any]]:
-        rules = await self.list_rules(teacher_id, discipline_id)
+        rules = [r for r in await self.list_rules(teacher_id, discipline_id) if not r.is_legacy_requirement_copy]
         words = {w.lower()[:6] for w in _WORD.findall(query)}
 
         def score(rule: MemoryRule) -> int:

@@ -29,6 +29,7 @@ export function makeDraft(overrides: Partial<AssignmentDraft> = {}): AssignmentD
     deadline_date: "2026-12-18",
     submission_format: "github",
     methodology: null,
+    template: null,
     open_pool_visible: true,
     feedback_mode: "manual",
     requirements: [

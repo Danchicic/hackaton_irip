@@ -1,18 +1,18 @@
-"""Deployment pipeline for GitHub submissions (section 7.2): clone → build → up."""
+"""Deployment pipeline for code submissions (section 7.2): clone (or unpack a ZIP) → build → up."""
 
 import asyncio
 import hashlib
-import json
 import shlex
 import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import Any
 
 import structlog
 
+from skillproof.application.files.archive import normalize_archive
+from skillproof.application.files.service import archive_limits
 from skillproof.application.interfaces.clock import Clock
 from skillproof.application.interfaces.events import EventPublisher
 from skillproof.application.interfaces.sandbox import Sandbox as SandboxConn
@@ -20,8 +20,11 @@ from skillproof.application.interfaces.sandbox import SandboxProvider, SandboxRe
 from skillproof.application.interfaces.storage import FileStorage
 from skillproof.application.interfaces.tasks import START_REVIEW, TaskQueue
 from skillproof.application.interfaces.uow import UnitOfWork
+from skillproof.application.pipeline.compose import parse_compose_ps
 from skillproof.application.submissions.common import notify_submission
 from skillproof.config import Settings
+from skillproof.domain.assignments.entities import SubmissionFormat
+from skillproof.domain.common.errors import ValidationError
 from skillproof.domain.common.files import FileKind, StoredFile
 from skillproof.domain.common.ids import new_id
 from skillproof.domain.submissions.entities import (
@@ -197,7 +200,10 @@ class PipelineService:
                 return sandbox
             sandbox.status = SandboxStatus.STOPPED
             await self._uow.commit()
-        if attempt.repo_url is None or attempt.commit_sha is None:
+        redeployable = (attempt.repo_url is not None and attempt.commit_sha is not None) or (
+            attempt.kind is SubmissionFormat.ARCHIVE and attempt.archive_file_id is not None
+        )
+        if not redeployable:
             return None
         submission = await self._uow.submissions.get(attempt.submission_id)
         assert submission is not None
@@ -319,7 +325,9 @@ class PipelineService:
             await self._publish_stage(submission, stage, "pipeline.stage_started")
         started = time.monotonic()
         try:
-            if stage.code is StageCode.CLONE:
+            if stage.code is StageCode.CLONE and attempt.kind is SubmissionFormat.ARCHIVE:
+                await self._unpack(box, ref, attempt, log, persist=persist)
+            elif stage.code is StageCode.CLONE:
                 await self._clone(box, ref, attempt, log, pin_commit=pin_commit, persist=persist)
             elif stage.code is StageCode.BUILD:
                 await self._command(box, ref, log, ["docker", "compose", "build"], self._settings.build_timeout_s)
@@ -419,13 +427,64 @@ class PipelineService:
             attempt.archive_file_id = stored.id
         await log.line(f"archive {len(data)} bytes")
 
+    async def _unpack(
+        self, box: SandboxConn, ref: SandboxRef, attempt: SubmissionAttempt, log: StageLog, *, persist: bool
+    ) -> None:
+        """Put the student's uploaded ZIP into the sandbox working directory.
+
+        The first run validates the upload again, strips a wrapping folder and stores the normalized archive as the
+        attempt's ``archive_file_id`` (the version of the sources). Redeploys unpack exactly that stored archive.
+        """
+        source_id = attempt.archive_file_id if not persist and attempt.archive_file_id else attempt.file_id
+        source = await self._uow.files.get(source_id) if source_id else None
+        if source is None:
+            raise StageFailedError("Архив работы не найден")
+        raw = await self._storage.get(source.bucket, source.object_key)
+        await log.line(f"archive {source.original_name} sha256 {source.sha256}")
+        try:
+            data, summary = normalize_archive(raw, archive_limits(self._settings))
+        except ValidationError as exc:
+            raise StageFailedError(exc.detail) from exc
+        await log.line(f"files {len(summary.files)}, unpacked {summary.unpacked_bytes} bytes")
+        if summary.root_prefix:
+            await log.line(f"root folder {summary.root_prefix} stripped")
+        for name in summary.files[:40]:
+            await log.line(f"  {name}")
+        if len(summary.files) > 40:
+            await log.line(f"  … и ещё {len(summary.files) - 40}")
+        parent = ref.workdir.rsplit("/", 1)[0] or "/"
+        await box.exec(["rm", "-rf", ref.workdir, ARCHIVE_PATH], cwd="/", timeout_s=60)
+        await box.exec(["mkdir", "-p", parent, ref.workdir], cwd="/", timeout_s=30)
+        await box.put_file(ARCHIVE_PATH, data)
+        await self._command(
+            box, ref, log, ["unzip", "-q", "-o", ARCHIVE_PATH, "-d", ref.workdir], self._settings.clone_timeout_s
+        )
+        if persist and attempt.archive_file_id is None:
+            digest = _sha256(data)
+            stored = StoredFile(
+                id=new_id(),
+                bucket=self._settings.s3_bucket_submissions,
+                object_key=f"archives/{attempt.id}/{digest}.zip",
+                original_name=source.original_name,
+                content_type="application/zip",
+                size_bytes=len(data),
+                sha256=digest,
+                kind=FileKind.SUBMISSION_ARCHIVE,
+                uploaded_by=None,
+            )
+            await self._storage.put(stored.bucket, stored.object_key, data, stored.content_type)
+            self._uow.files.add(stored)
+            await self._uow.flush()
+            attempt.archive_file_id = stored.id
+            await log.line(f"sources version sha256 {digest}")
+
     async def _up(self, box: SandboxConn, ref: SandboxRef, log: StageLog) -> None:
         timeout = self._settings.up_timeout_s
         deadline = time.monotonic() + timeout
         await self._command(box, ref, log, ["docker", "compose", "up", "-d"], timeout)
         while True:
             ps = await box.exec(["docker", "compose", "ps", "-a", "--format", "json"], cwd=ref.workdir, timeout_s=30)
-            services = _parse_compose_ps(ps.stdout)
+            services = parse_compose_ps(ps.stdout)
             failed = [s for s in services if s.get("State") == "exited" and int(s.get("ExitCode") or 0) != 0]
             failed += [s for s in services if s.get("Health") == "unhealthy"]
             if failed:
@@ -466,22 +525,3 @@ class PipelineService:
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def _parse_compose_ps(output: str) -> list[dict[str, Any]]:
-    text = output.strip()
-    if not text:
-        return []
-    try:
-        parsed = json.loads(text)
-        return [p for p in parsed if isinstance(p, dict)] if isinstance(parsed, list) else [parsed]
-    except json.JSONDecodeError:
-        result = []
-        for line in text.splitlines():
-            try:
-                item = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(item, dict):
-                result.append(item)
-        return result

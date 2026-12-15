@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { LogOutIcon } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 
 import { Logo } from "@/shared/ui/logo"
 import { Avatar, AvatarFallback } from "@/shared/ui/avatar"
@@ -32,6 +33,8 @@ type AppHeaderProps = {
   userName: string
   onLogout: () => void
   logoutPending?: boolean
+  /** Ссылки меню над «Выйти» (кабинет преподавателя — «Правила дисциплин»). */
+  links?: readonly { href: string; label: string; icon: LucideIcon }[]
 }
 
 /**
@@ -40,7 +43,7 @@ type AppHeaderProps = {
  * Имя с аватаром открывают меню с «Выйти» (в макете выхода нет — стиль меню взят
  * из меню «Действия» экрана 1).
  */
-function AppHeader({ homeHref, userLabel, userName, onLogout, logoutPending }: AppHeaderProps) {
+function AppHeader({ homeHref, userLabel, userName, onLogout, logoutPending, links = [] }: AppHeaderProps) {
   return (
     <header className="flex flex-wrap items-center gap-x-8 gap-y-3 border-b border-border bg-card px-5 py-3.5 sm:px-10">
       <Link
@@ -62,6 +65,14 @@ function AppHeader({ homeHref, userLabel, userName, onLogout, logoutPending }: A
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroup>
+            {links.map(({ href, label, icon: Icon }) => (
+              <DropdownMenuItem key={href} asChild>
+                <Link href={href} className="text-foreground no-underline">
+                  <Icon aria-hidden="true" />
+                  {label}
+                </Link>
+              </DropdownMenuItem>
+            ))}
             <DropdownMenuItem onSelect={onLogout} disabled={logoutPending}>
               <LogOutIcon aria-hidden="true" />
               Выйти

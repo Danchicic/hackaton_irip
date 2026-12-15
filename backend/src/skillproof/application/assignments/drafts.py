@@ -66,6 +66,7 @@ class AssignmentDraftService:
             raise ConflictError("semester.not_configured", "Текущий семестр не задан")
         deadline_at = self._deadline(data.deadline_date)
         await self._ensure_methodology(teacher_id, data.methodology_file_id)
+        await self._ensure_template(teacher_id, data.template_file_id)
 
         assignment = Assignment(
             teacher_id=teacher_id,
@@ -80,6 +81,8 @@ class AssignmentDraftService:
             deadline_at=deadline_at,
             submission_format=data.submission_format,
             methodology_file_id=data.methodology_file_id,
+            template_file_id=data.template_file_id,
+            feedback_mode=data.feedback_mode,
         )
         self._uow.assignments.add(assignment)
         await self._uow.flush()
@@ -130,8 +133,13 @@ class AssignmentDraftService:
         if "methodology_file_id" in data.provided:
             await self._ensure_methodology(teacher_id, data.methodology_file_id)
             version.methodology_file_id = data.methodology_file_id
+        if "template_file_id" in data.provided:
+            await self._ensure_template(teacher_id, data.template_file_id)
+            version.template_file_id = data.template_file_id
         if "open_pool_visible" in data.provided and data.open_pool_visible is not None:
             version.open_pool_visible = data.open_pool_visible
+        if "feedback_mode" in data.provided and data.feedback_mode is not None:
+            version.feedback_mode = data.feedback_mode
         version.updated_at = self._clock.now()
         await self._uow.commit()
 
@@ -150,7 +158,9 @@ class AssignmentDraftService:
                         "deadline_date",
                         "submission_format",
                         "methodology_file_id",
+                        "template_file_id",
                         "open_pool_visible",
+                        "feedback_mode",
                     }
                 ),
                 title=data.title,
@@ -159,7 +169,9 @@ class AssignmentDraftService:
                 deadline_date=data.deadline_date,
                 submission_format=data.submission_format,
                 methodology_file_id=data.methodology_file_id,
+                template_file_id=data.template_file_id,
                 open_pool_visible=data.open_pool_visible,
+                feedback_mode=data.feedback_mode,
             ),
         )
         _, version = await load_draft(self._uow, teacher_id, assignment_id)
@@ -194,6 +206,7 @@ class AssignmentDraftService:
             deadline_at=published.deadline_at,
             submission_format=published.submission_format,
             methodology_file_id=published.methodology_file_id,
+            template_file_id=published.template_file_id,
             open_pool_visible=published.open_pool_visible,
             feedback_mode=published.feedback_mode,
         )
@@ -401,6 +414,13 @@ class AssignmentDraftService:
         stored = await self._uow.files.get(file_id)
         if stored is None or stored.kind is not FileKind.METHODOLOGY or stored.uploaded_by != teacher_id:
             raise ValidationError("file.not_found", "Методичка не найдена", {"methodology_file_id": "not_found"})
+
+    async def _ensure_template(self, teacher_id: uuid.UUID, file_id: uuid.UUID | None) -> None:
+        if file_id is None:
+            return
+        stored = await self._uow.files.get(file_id)
+        if stored is None or stored.kind is not FileKind.TEMPLATE or stored.uploaded_by != teacher_id:
+            raise ValidationError("file.not_found", "Стартовый код не найден", {"template_file_id": "not_found"})
 
     async def _check_locks(self, assignment: Assignment, changed: set[LockableField]) -> None:
         if not changed or not assignment.is_published:

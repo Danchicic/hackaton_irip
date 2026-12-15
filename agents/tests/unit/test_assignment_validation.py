@@ -51,3 +51,104 @@ def test_closed_question_correct_option_must_be_among_options() -> None:
     proposal = AssignmentProposal(message="q", questions=[bad])
     errors = validate_proposal(proposal, ctx("x", mode="questions", question_kind="closed", question_count=3))
     assert any("верный вариант" in e for e in errors)
+
+
+def _rule_ctx(**kw: object) -> ValidationContext:
+    return ctx(
+        "Сформируй требования по методичке",
+        memory_enabled=True,
+        memory_rule_ids={"m1"},
+        memory_rule_texts={"m1": "Ответы API не содержат хеш пароля"},
+        rules_to_cover={"m1"},
+        outline_labels={"s1": "Методичка: 3. Требования, стр. 1"},
+        **kw,
+    )
+
+
+def test_every_loaded_discipline_rule_must_be_cited_or_skipped_with_reason() -> None:
+    from skillproof_agents.application.graphs.assignment.schemas import SkippedRuleOut
+
+    only_methodology = AssignmentProposal(
+        message="ok",
+        requirement_ops=[
+            RequirementOp(op="add", text="201 при регистрации", sources=[{"kind": "methodology", "ref": "s1"}])
+        ],
+    )
+    errors = validate_proposal(only_methodology, _rule_ctx())
+    assert any("m1" in e and "не учтено" in e for e in errors)
+
+    cited = AssignmentProposal(
+        message="ok",
+        requirement_ops=[RequirementOp(op="add", text="Нет хеша в ответах", sources=[{"kind": "memory", "ref": "m1"}])],
+    )
+    assert validate_proposal(cited, _rule_ctx()) == []
+
+    skipped = AssignmentProposal(message="ok", skipped_rules=[SkippedRuleOut(rule_id="m1", reason="в задании нет API")])
+    assert validate_proposal(skipped, _rule_ctx()) == []
+
+
+def test_source_labels_come_from_outline_and_rule_text_not_from_the_model() -> None:
+    from skillproof_agents.application.graphs.assignment.validation import normalize_proposal
+
+    proposal = AssignmentProposal(
+        message="ok",
+        requirement_ops=[
+            RequirementOp(
+                op="add",
+                text="X",
+                sources=[{"kind": "methodology", "ref": "s1", "label": "что угодно"}, {"kind": "memory", "ref": "m1"}],
+            )
+        ],
+    )
+    labels = [s.label for s in normalize_proposal(proposal, _rule_ctx()).requirement_ops[0].sources]
+    assert labels == ["Методичка: 3. Требования, стр. 1", "Правило дисциплины: «Ответы API не содержат хеш пароля»"]
+
+
+def test_update_at_teacher_request_keeps_sources_and_records_the_message() -> None:
+    from skillproof_agents.application.graphs.assignment.validation import normalize_proposal
+
+    stored = DraftRequirement(
+        id="req-3",
+        text="GET /users возвращает список пользователей",
+        check_hint="Запросить GET /users",
+        sources=[
+            RequirementSource(kind="methodology", ref="s1", label="Методичка: 3. Требования, стр. 1"),
+            RequirementSource(kind="chat", ref="message:m0"),
+        ],
+        updated_by="agent",
+    )
+    context = ctx("Сравни список до и после повторной регистрации", draft=AssignmentDraft(requirements=[stored]))
+    proposal = AssignmentProposal(
+        message="ok",
+        requirement_ops=[RequirementOp(op="update", requirement_id="req-3", check_hint="Сравнить список до и после")],
+    )
+    normalize_proposal(proposal, context)
+    (op,) = proposal.requirement_ops
+    assert op.text == stored.text  # the backend applies an update only with text
+    assert [(s.kind, s.ref) for s in op.sources] == [
+        ("methodology", "s1"),
+        ("chat", "message:m0"),
+        ("chat", "message:m1"),
+    ]
+    assert op.sources[-1].label == "Чат: «Сравни список до и после повторной регистрации»"
+    # The model names only the new source: the stored ones stay.
+    replaced = AssignmentProposal(
+        message="ok",
+        requirement_ops=[
+            RequirementOp(
+                op="update",
+                requirement_id="req-3",
+                text="GET /users после 409 показывает прежний список",
+                sources=[{"kind": "chat", "label": "Проверка сохранения списка"}],
+            )
+        ],
+    )
+    normalize_proposal(replaced, context)
+    assert [(s.kind, s.ref) for s in replaced.requirement_ops[0].sources] == [
+        ("methodology", "s1"),
+        ("chat", "message:m0"),
+        ("chat", "message:m1"),
+    ]
+    assert replaced.requirement_ops[0].sources[-1].label.startswith("Чат: «")
+    # Sources carried over from earlier turns are not re-validated against this turn.
+    assert validate_proposal(proposal, context) == []

@@ -21,6 +21,15 @@ class MemoryRule:
     indexed_version: int | None = None
 
     @property
+    def is_legacy_requirement_copy(self) -> bool:
+        """Copy of a published requirement made by the old publish sync (``requirement:<version>:<id>``).
+
+        Such records are kept as data but never act as rules: one old remark must not bypass the
+        two-assignment threshold of inferred preferences (docs/specs/skillproof-long-term-memory.md).
+        """
+        return bool(self.source_ref and self.source_ref.startswith("requirement:"))
+
+    @property
     def needs_indexing(self) -> bool:
         return self.is_active and self.indexed_version != self.version
 

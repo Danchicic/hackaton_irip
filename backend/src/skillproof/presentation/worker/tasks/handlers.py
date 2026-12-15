@@ -7,7 +7,7 @@ from dishka.integrations.taskiq import FromDishka, inject
 
 from skillproof.application.agents.processor import AgentRequestProcessor
 from skillproof.application.files.service import FileService
-from skillproof.application.memory.service import MemoryService
+from skillproof.application.memory.profile import ProfileService
 from skillproof.application.pipeline.reaper import SandboxReaper
 from skillproof.application.pipeline.runner import PipelineService
 from skillproof.application.reviews.review import ReviewService
@@ -42,9 +42,9 @@ async def poll_agent_runs(reviews: FromDishka[ReviewService]) -> None:
 
 
 @inject(patch_module=True)
-async def sync_memory_rules(version_id: str, memory: FromDishka[MemoryService]) -> None:
-    synced = await memory.sync_published_version(uuid.UUID(version_id))
-    logger.info("memory_rules_synced", version_id=version_id, count=synced)
+async def sync_memory_rules(version_id: str, profile: FromDishka[ProfileService]) -> None:
+    """After publication: hand the publication context to the agents' background profile update."""
+    await profile.publish(uuid.UUID(version_id))
 
 
 @inject(patch_module=True)

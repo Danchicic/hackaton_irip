@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     up_timeout_s: int = 180
     max_repo_archive_mb: int = 50
     max_upload_mb: int = 20
+    # Limits for uploaded project ZIPs (checked before anything is unpacked).
+    max_archive_files: int = 2000
+    max_archive_unpacked_mb: int = 200
+    max_archive_ratio: int = 200  # zip-bomb guard: uncompressed / compressed size of one entry
 
     similarity_moderate: float = Field(default=0.3, ge=0, le=1)
     similarity_high: float = Field(default=0.5, ge=0, le=1)

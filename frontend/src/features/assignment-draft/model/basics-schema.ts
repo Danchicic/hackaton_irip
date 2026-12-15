@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { inputToIsoDate, isoDateToInput } from "@/shared/lib/date";
 
-import type { AssignmentDraft, SubmissionFormat } from "../api/draft-api";
+import type { AssignmentDraft, FeedbackMode, SubmissionFormat } from "../api/draft-api";
 
 const fileInfoSchema = z.object({
   id: z.string(),
@@ -10,6 +10,7 @@ const fileInfoSchema = z.object({
   content_type: z.string(),
   size_bytes: z.number(),
   page_count: z.number().nullable(),
+  sha256: z.string(),
 });
 
 /**
@@ -27,8 +28,10 @@ export const basicsSchema = z.object({
     .trim()
     .min(1, "Укажите дедлайн")
     .refine((v) => inputToIsoDate(v) !== null, "Дата в формате ДД.ММ.ГГГГ"),
-  submission_format: z.enum(["github", "file"] satisfies SubmissionFormat[]),
+  submission_format: z.enum(["github", "archive", "file"] satisfies SubmissionFormat[]),
+  feedback_mode: z.enum(["manual", "auto"] satisfies FeedbackMode[]),
   methodology: fileInfoSchema.nullable(),
+  template: fileInfoSchema.nullable(),
 });
 
 export type BasicsValues = z.infer<typeof basicsSchema>;
@@ -39,7 +42,9 @@ export const EMPTY_BASICS: BasicsValues = {
   group_id: "",
   deadline: "",
   submission_format: "github",
+  feedback_mode: "manual",
   methodology: null,
+  template: null,
 };
 
 /** Черновик → значения формы. */
@@ -50,7 +55,10 @@ export function draftToBasics(draft: AssignmentDraft): BasicsValues {
     group_id: draft.group.id,
     deadline: isoDateToInput(draft.deadline_date),
     submission_format: draft.submission_format,
+    feedback_mode: draft.feedback_mode,
     methodology: draft.methodology,
+    // стартовый код нужен только проекту (GitHub или ZIP)
+    template: draft.template ?? null,
   };
 }
 
@@ -63,7 +71,9 @@ export function basicsToApi(values: BasicsValues) {
     // схема уже проверила дату
     deadline_date: inputToIsoDate(values.deadline) ?? "",
     submission_format: values.submission_format,
+    feedback_mode: values.feedback_mode,
     methodology_file_id: values.methodology?.id ?? null,
+    template_file_id: values.submission_format === "file" ? null : (values.template?.id ?? null),
   };
 }
 
@@ -75,6 +85,8 @@ export const BASICS_FIELD_MAP = {
   deadline_date: "deadline",
   submission_format: "submission_format",
   methodology_file_id: "methodology",
+  template_file_id: "template",
+  feedback_mode: "feedback_mode",
 } as const satisfies Record<string, keyof BasicsValues>;
 
 export const BASICS_FIELDS = Object.keys(EMPTY_BASICS) as (keyof BasicsValues)[];
@@ -100,9 +112,29 @@ export const DRAFT_ERROR_MESSAGES: Record<string, string> = {
   "file.too_large": "Файл слишком большой",
   "file.unsupported_type": "Этот тип файла не поддерживается",
   "file.empty": "Файл пустой",
+  "file.archive.corrupted": "Архив повреждён",
+  "file.archive.bad_path": "В архиве есть пути за пределами проекта",
+  "file.archive.symlink": "В архиве есть символические ссылки",
+  "file.archive.too_many_files": "В архиве слишком много файлов",
+  "file.archive.too_large_unpacked": "Распакованный архив слишком большой",
+  "file.archive.suspicious_ratio": "Архив подозрительно сильно сжат",
+  "file.archive.encrypted": "Архив защищён паролем",
+  "file.archive.empty": "В архиве нет файлов",
 };
 
 export const SUBMISSION_FORMAT_LABELS: Record<SubmissionFormat, string> = {
   github: "Ссылка на GitHub",
+  archive: "ZIP-архив проекта",
   file: "Файл",
+};
+
+export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, { title: string; hint: string }> = {
+  manual: {
+    title: "После просмотра преподавателем",
+    hint: "Замечания и вопросы студент увидит, когда вы их опубликуете",
+  },
+  auto: {
+    title: "Автоматическая ограниченная",
+    hint: "Студент сразу видит нарушенные требования и пояснение без готового исправления",
+  },
 };

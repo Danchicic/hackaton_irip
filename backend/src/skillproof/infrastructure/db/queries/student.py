@@ -27,7 +27,7 @@ from skillproof.application.interfaces.clock import Clock
 from skillproof.application.interfaces.queries import StudentQueries
 from skillproof.config import Settings
 from skillproof.domain.assignments import rules as assignment_rules
-from skillproof.domain.assignments.entities import QuestionKind, SubmissionFormat
+from skillproof.domain.assignments.entities import QuestionKind
 from skillproof.domain.common.errors import NotFoundError
 from skillproof.domain.submissions import rules
 from skillproof.domain.submissions.entities import AttemptStatus, PipelineRunStatus
@@ -165,7 +165,7 @@ class SqlStudentQueries(StudentQueries):
                     deadline_date=assignment_rules.deadline_date_of(row.deadline_at, self._settings.app_timezone),
                     submission_format=row.submission_format,
                     status=rules.student_status(row.attempt_status, row.grade is not None),
-                    pipeline_status=row.pipeline_status if row.submission_format is SubmissionFormat.GITHUB else None,
+                    pipeline_status=row.pipeline_status if row.submission_format.is_code else None,
                     grade=row.grade,
                 )
             )
@@ -273,7 +273,7 @@ class SqlStudentQueries(StudentQueries):
         files = await file_infos(self._session, [current.file_id, current.archive_file_id])
 
         pipeline = None
-        if current.kind is SubmissionFormat.GITHUB:
+        if current.kind.is_code:
             pr, st = t.pipeline_runs.c, t.pipeline_stages.c
             run = (
                 await self._session.execute(

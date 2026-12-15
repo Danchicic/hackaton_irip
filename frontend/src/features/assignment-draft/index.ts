@@ -9,6 +9,7 @@ export {
   draftQuery,
   draftChatQuery,
   uploadMethodology,
+  uploadTemplate,
   useDraftMutations,
   refreshAfterDraftClosed,
   type AssignmentDraft,
@@ -16,6 +17,7 @@ export {
   type Question,
   type QuestionKind,
   type SubmissionFormat,
+  type FeedbackMode,
   type LockableField,
   type FileInfo,
   type TeachingLoad,
@@ -30,11 +32,13 @@ export {
   BASICS_FIELDS,
   DRAFT_ERROR_MESSAGES,
   SUBMISSION_FORMAT_LABELS,
+  FEEDBACK_MODE_LABELS,
   type BasicsValues,
 } from "./model/basics-schema";
 export { useQuestionGeneration } from "./model/use-question-generation";
 export { BasicsFields } from "./ui/basics-fields";
 export { MethodologyField, checkFile } from "./ui/methodology-field";
+export { TemplateField } from "./ui/template-field";
 export { RequirementDialog, ordinalPosition } from "./ui/requirement-dialog";
 export { QuestionDialog, type QuestionPayload } from "./ui/question-dialog";
 export { ClosedOptions } from "./ui/closed-options";

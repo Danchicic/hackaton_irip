@@ -30,7 +30,13 @@ async def upload(
     actor: Actor,
     files: FromDishka[FileService],
     file: Annotated[UploadFile, File(description="PDF, DOCX или TXT")],
-    kind: Annotated[FileKind, Form(description="`methodology` или `submission`")],
+    kind: Annotated[
+        FileKind,
+        Form(
+            description="`methodology`, `template` (ZIP стартового кода), "
+            "`submission` (документ) или `project_archive` (ZIP проекта)"
+        ),
+    ],
 ) -> UploadedFile:
     data = await file.read(files.max_size(kind) + 1)
     result = await files.upload(

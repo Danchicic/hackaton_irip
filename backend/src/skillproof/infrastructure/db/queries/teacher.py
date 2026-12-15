@@ -24,6 +24,9 @@ from skillproof.application.dto.assignments import (
 )
 from skillproof.application.dto.common import GroupWithCount
 from skillproof.application.dto.submissions import (
+    SimilarityPairDTO,
+    SimilarityReportDTO,
+    SimilaritySide,
     StudentRef,
     SubmissionRow,
     SubmissionRowsPage,
@@ -249,7 +252,7 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
         version = (
             await self._session.execute(select(t.assignment_versions).where(v.id == assignment.draft_version_id))
         ).one()
-        files = await file_infos(self._session, [version.methodology_file_id])
+        files = await file_infos(self._session, [version.methodology_file_id, version.template_file_id])
         has_submissions = bool(
             await self._session.scalar(
                 select(func.count())
@@ -274,6 +277,7 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
             deadline_date=rules.deadline_date_of(version.deadline_at, self._settings.app_timezone),
             submission_format=version.submission_format,
             methodology=files.get(version.methodology_file_id) if version.methodology_file_id else None,
+            template=files.get(version.template_file_id) if version.template_file_id else None,
             open_pool_visible=version.open_pool_visible,
             feedback_mode=version.feedback_mode,
             requirements=await self._requirements(version.id),
@@ -301,7 +305,7 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
             )
         ).first()
         submitted, graded = (int(row.submitted), int(row.graded)) if row else (0, 0)
-        files = await file_infos(self._session, [version.methodology_file_id])
+        files = await file_infos(self._session, [version.methodology_file_id, version.template_file_id])
         return TeacherAssignmentDetail(
             id=assignment.id,
             title=version.title,
@@ -316,7 +320,11 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
             version_number=version.number,
             has_draft=assignment.draft_version_id is not None,
             open_pool_visible=version.open_pool_visible,
+            feedback_mode=version.feedback_mode,
             methodology=files.get(version.methodology_file_id) if version.methodology_file_id else None,
+            template=files.get(version.template_file_id) if version.template_file_id else None,
+            version_id=version.id,
+            requirements=await self._requirements(version.id),
             counters=AssignmentCounters(
                 submitted=submitted,
                 total_students=int(assignment.students),
@@ -402,6 +410,53 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
             ).all()
         )
         return await self._scenarios(version_ids)
+
+    async def similarity(self, teacher_id: uuid.UUID, assignment_id: uuid.UUID) -> SimilarityReportDTO:
+        assignment = await self._assignment_row(teacher_id, assignment_id)
+        s, at, u, sim = t.submissions.c, t.submission_attempts.c, t.users.c, t.similarity_results.c
+        rows = (
+            await self._session.execute(
+                select(s.id.label("sid"), at.id.label("aid"), u.id.label("uid"), u.full_name, sim.matches)
+                .select_from(
+                    t.submissions.join(t.submission_attempts, at.id == s.current_attempt_id)
+                    .join(t.users, u.id == s.student_id)
+                    .outerjoin(t.similarity_results, sim.attempt_id == at.id)
+                )
+                .where(s.assignment_id == assignment_id)
+            )
+        ).all()
+        sides = {
+            row.aid: SimilaritySide(
+                submission_id=row.sid, attempt_id=row.aid, student=StudentRef(row.uid, row.full_name)
+            )
+            for row in rows
+        }
+        best: dict[frozenset[uuid.UUID], SimilarityPairDTO] = {}
+        for row in rows:
+            for match in row.matches or []:
+                other = _uuid_or_none(match.get("attempt_id"))
+                if other is None or other not in sides or other == row.aid:
+                    continue
+                score = float(match.get("score") or 0)
+                key = frozenset((row.aid, other))
+                if key in best and best[key].percent >= round(score * 100):
+                    continue
+                best[key] = SimilarityPairDTO(
+                    a=sides[row.aid],
+                    b=sides[other],
+                    percent=round(score * 100),
+                    level=similarity_level(score, self._settings.similarity_moderate, self._settings.similarity_high),
+                    fragments=[f for f in match.get("fragments") or [] if isinstance(f, dict) and "a" in f],
+                )
+        version_id = assignment.published_version_id or assignment.draft_version_id
+        v = t.assignment_versions.c
+        template = await self._session.scalar(select(v.template_file_id).where(v.id == version_id))
+        pairs = sorted(best.values(), key=lambda p: p.percent, reverse=True)
+        return SimilarityReportDTO(
+            template_excluded=template is not None,
+            compared=sum(1 for row in rows if row.matches is not None),
+            pairs=pairs,
+        )
 
     # --- helpers ---------------------------------------------------------------------------------
 
@@ -491,3 +546,10 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
             )
             for row in rows
         ]
+
+
+def _uuid_or_none(value: Any) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None

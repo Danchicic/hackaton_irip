@@ -1,10 +1,11 @@
 "use client";
 
+import { ListChecksIcon } from "lucide-react"
 import { toast } from "sonner";
 
 import { getErrorMessage } from "@/shared/api";
 import { useLogout, useRoleGate, type Me, type UserRole } from "@/shared/auth";
-import { homeRouteForRole } from "@/shared/config";
+import { homeRouteForRole, routes } from "@/shared/config";
 import { AppHeader } from "@/shared/ui/app-header";
 import { ErrorState, LoadingState } from "@/shared/ui/states";
 
@@ -13,6 +14,8 @@ function headerLabel(me: Me): string {
   return me.group ? `${me.short_name} · ${me.group.name}` : me.short_name;
 }
 
+const TEACHER_LINKS = [{ href: routes.teacher.rules(), label: "Правила дисциплин", icon: ListChecksIcon }] as const;
+
 function CabinetHeader({ me }: { me: Me }) {
   const logout = useLogout();
   return (
@@ -20,6 +23,7 @@ function CabinetHeader({ me }: { me: Me }) {
       homeHref={homeRouteForRole(me.role)}
       userLabel={headerLabel(me)}
       userName={me.short_name}
+      links={me.role === "teacher" ? TEACHER_LINKS : undefined}
       logoutPending={logout.isPending}
       onLogout={() =>
         logout.mutate(undefined, {

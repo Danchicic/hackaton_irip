@@ -114,7 +114,10 @@ class StudentAttempt(Schema):
     repo_url: str | None
     commit_sha: str | None
     file: FileInfo | None
-    archive: FileInfo | None = Field(description="Архив проверенного коммита; `null`, пока клонирование не прошло")
+    archive: FileInfo | None = Field(
+        description="Проверяемый снимок исходников (архив коммита GitHub или нормализованный ZIP); "
+        "`null`, пока этап получения исходников не прошёл"
+    )
 
 
 class StudentIndividualQuestion(Schema):

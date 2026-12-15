@@ -1,9 +1,13 @@
 "use client"
 
 import { useMemo } from "react"
+import { useRouter } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { AgentChat, submissionChatAdapter } from "@/features/agent-chat"
+import { queryKeys } from "@/shared/api"
+import { routes } from "@/shared/config"
 import { formatCount, WORDS } from "@/shared/lib/plural"
 
 import type { TeacherSubmission } from "../model/metrics"
@@ -17,6 +21,8 @@ const DOCUMENT_SUGGESTIONS = ["Где в работе описана архит�
  */
 export function SubmissionChat({ submission }: { submission: TeacherSubmission }) {
   const adapter = useMemo(() => submissionChatAdapter(submission.id), [submission.id])
+  const queryClient = useQueryClient()
+  const router = useRouter()
   const { attempt } = submission
   const isDocument = attempt.kind === "file"
   const file = attempt.file
@@ -37,7 +43,15 @@ export function SubmissionChat({ submission }: { submission: TeacherSubmission }
       suggestions={isDocument ? DOCUMENT_SUGGESTIONS : GITHUB_SUGGESTIONS}
       onEvent={(event) => {
         if (event.event === "scenario.drafted") {
-          toast.info("Агент подготовил черновик сценария проверки. Утвердить его можно в настройках проверок задания.")
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.teacher.assignmentScenarios(submission.assignment.id),
+          })
+          toast.info("Проверка сохранена черновиком. Утвердите её на странице работы, чтобы применять к новым сдачам.", {
+            action: {
+              label: "Открыть",
+              onClick: () => router.push(routes.teacher.assignment(submission.assignment.id)),
+            },
+          })
         }
       }}
     />

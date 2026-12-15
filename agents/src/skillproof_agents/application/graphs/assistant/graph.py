@@ -9,7 +9,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 
-from skillproof_agents.application.dto import DocumentRef
+from skillproof_agents.application.dto import DocumentRef, is_code_format
 from skillproof_agents.application.graphs.common.deps import GraphDeps
 from skillproof_agents.application.graphs.common.llm import context_message, stream_ai_message
 from skillproof_agents.application.interfaces.documents import DocumentError
@@ -66,7 +66,7 @@ def build_assistant_graph(
         ctx = ToolContext(
             run_id=deps.run_id,
             settings=deps.tool_settings,
-            sandbox=deps.sandbox if fmt == "github" else None,
+            sandbox=deps.sandbox if is_code_format(fmt) else None,
             document=document,
             document_name=ref.original_name if ref else None,
             report=deps.report,

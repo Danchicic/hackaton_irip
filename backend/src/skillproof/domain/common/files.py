@@ -9,7 +9,9 @@ from skillproof.domain.common.ids import new_id
 class FileKind(StrEnum):
     METHODOLOGY = "methodology"
     SUBMISSION = "submission"
-    SUBMISSION_ARCHIVE = "submission_archive"
+    SUBMISSION_ARCHIVE = "submission_archive"  # project snapshot made by the server (git archive / normalized ZIP)
+    PROJECT_ARCHIVE = "project_archive"  # ZIP of a project uploaded by a student from disk
+    TEMPLATE = "template"  # teacher's starter code (ZIP), excluded when comparing submissions
     PIPELINE_LOG = "pipeline_log"
 
 

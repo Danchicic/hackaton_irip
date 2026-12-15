@@ -21,6 +21,8 @@ export const routes = {
     assignmentEdit: (id: string) => `/teacher/assignments/${id}/edit`,
     /** Экран 7 — работа студента: отчёт, чат, оценка. */
     submission: (submissionId: string) => `/teacher/submissions/${submissionId}`,
+    /** Правила дисциплин: требования преподавателя ко всем работам дисциплины (память AssignmentAgent). */
+    rules: () => "/teacher/rules",
   },
 
   student: {
