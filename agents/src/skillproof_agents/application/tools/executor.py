@@ -18,7 +18,7 @@ from skillproof_agents.application.interfaces.sandbox import (
     SandboxUnavailableError,
 )
 from skillproof_agents.application.runs.emitter import RunEmitter
-from skillproof_agents.application.tools.base import ToolContext, ToolFailure, ToolSpec
+from skillproof_agents.application.tools.base import ToolContext, ToolFailure, ToolSpec, ToolUnavailable
 from skillproof_agents.application.tools.masking import mask_json, truncate
 from skillproof_agents.domain.tools import Evidence, ToolCallStatus, ToolEffect
 
@@ -147,6 +147,8 @@ class ToolExecutor:
             execution = ToolExecution(
                 call_id, name, ok=False, unavailable=True, error=f"Песочница недоступна: {exc.reason}"
             )
+        except ToolUnavailable as exc:
+            execution = ToolExecution(call_id, name, ok=False, unavailable=True, error=str(exc))
         except (SandboxRequestError, ToolFailure, DocumentError) as exc:
             execution = ToolExecution(call_id, name, ok=False, error=str(exc))
         except TimeoutError:

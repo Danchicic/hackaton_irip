@@ -100,6 +100,18 @@ dependencies = ["fastapi", "bcrypt"]
 """
 
 
+COMPOSE_YML = """services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+  db:
+    image: postgres:16
+"""
+
+
 def synthetic_files(*, leak_hash: bool) -> dict[str, str]:
     main = MAIN_PY
     if not leak_hash:
@@ -107,6 +119,7 @@ def synthetic_files(*, leak_hash: bool) -> dict[str, str]:
     return {
         "README.md": README,
         "pyproject.toml": PYPROJECT,
+        "docker-compose.yml": COMPOSE_YML,
         "app/__init__.py": "",
         "app/main.py": main,
         "app/security.py": SECURITY_PY,
@@ -156,6 +169,8 @@ class FakeSandboxClient(SandboxClient):
         workdir: str = "/workspace",
         unavailable: str | None = None,
         tests_output: str | None = None,
+        tests_exit_code: int = 0,
+        compose_services: dict[str, str | None] | None = None,
         on_call: Callable[[str], None] | None = None,
     ) -> None:
         leak = app.leak_hash if app is not None else True
@@ -168,7 +183,11 @@ class FakeSandboxClient(SandboxClient):
             "Name              Stmts   Miss  Cover\n-------------------------------------\n"
             "app/main.py          24      3    88%\nTOTAL                30      4    87%\n\n3 passed in 0.42s\n"
         )
+        self.tests_exit_code = tests_exit_code
+        # Running compose services: name -> build context relative to the workdir (None: image only).
+        self.compose_services = compose_services if compose_services is not None else {"api": ".", "db": None}
         self.calls: list[str] = []
+        self.commands: list[list[str]] = []
         self._on_call = on_call
 
     @property
@@ -189,12 +208,36 @@ class FakeSandboxClient(SandboxClient):
 
     async def exec(self, cmd: list[str], *, cwd: str | None, timeout_s: int) -> ExecResult:
         self._enter("exec")
+        self.commands.append(list(cmd))
         if cmd and cmd[0] == "grep":
             return self._grep(cmd)
+        if cmd[:2] == ["docker", "compose"]:
+            return self._compose(cmd[2:])
         if cmd[:3] == ["python", "-m", "pytest"]:
-            return ExecResult(exit_code=0, stdout=self.tests_output, stderr="")
+            return ExecResult(exit_code=self.tests_exit_code, stdout=self.tests_output, stderr="")
         if cmd[:2] == ["sh", "-c"] and len(cmd) > 2:
             return self._shell(cmd[2])
+        return ExecResult(exit_code=0, stdout="ok\n", stderr="")
+
+    def _compose(self, args: list[str]) -> ExecResult:
+        if args[:1] == ["ps"] and "--services" in args:
+            return ExecResult(exit_code=0, stdout="".join(f"{name}\n" for name in self.compose_services), stderr="")
+        if args[:1] == ["config"]:
+            services = {
+                name: ({"build": {"context": posixpath.join(self._workdir, ctx)}} if ctx is not None else {})
+                for name, ctx in self.compose_services.items()
+            }
+            return ExecResult(exit_code=0, stdout=json.dumps({"name": "lab", "services": services}), stderr="")
+        if args[:1] == ["exec"]:
+            rest = list(args[1:])
+            while rest and rest[0].startswith("-"):
+                rest = rest[1:]
+            service, inner = rest[0], rest[1:]
+            if service not in self.compose_services:
+                return ExecResult(exit_code=1, stdout="", stderr=f'service "{service}" is not running\n')
+            if inner[:3] == ["python", "-m", "pytest"]:
+                return ExecResult(exit_code=self.tests_exit_code, stdout=self.tests_output, stderr="")
+            return ExecResult(exit_code=0, stdout="ok\n", stderr="")
         return ExecResult(exit_code=0, stdout="ok\n", stderr="")
 
     def _shell(self, command: str) -> ExecResult:

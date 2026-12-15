@@ -35,6 +35,13 @@ class ToolFailure(Exception):
     """Expected tool failure that is reported to the model."""
 
 
+class ToolUnavailable(ToolFailure):
+    """The tool could not do its job in this sandbox (e.g. the test runner is missing).
+
+    Says nothing about the student's work: the check becomes `not_checked`, never `failed`.
+    """
+
+
 @dataclass(slots=True)
 class ToolSettings:
     output_limit: int = 4000
