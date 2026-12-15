@@ -338,6 +338,8 @@ def teacher_summary(ctx: dict[str, Any]) -> str:
     tests = ctx.get("tests") or {}
     if tests.get("summary"):
         parts.append(f"Тесты: {tests['summary']}.")
+    elif tests.get("error"):
+        parts.append(f"Тесты не запущены: {str(tests['error']).rstrip('.')}.")
     if ctx.get("partial_reason"):
         parts.append(f"Отчёт частичный: {ctx['partial_reason']}.")
     return " ".join(parts)

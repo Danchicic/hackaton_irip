@@ -1,5 +1,7 @@
 """Tools that run the student's application inside the sandbox."""
 
+import json
+import posixpath
 import re
 from typing import Any, Literal
 
@@ -13,6 +15,7 @@ from skillproof_agents.application.tools.base import (
     ToolFailure,
     ToolResultData,
     ToolSpec,
+    ToolUnavailable,
     require_sandbox,
     safe_relative_path,
 )
@@ -117,6 +120,11 @@ async def app_logs(ctx: ToolContext, args: AppLogsArgs) -> ToolResultData:
 
 class AppRunTestsArgs(ToolArgs):
     path: str | None = Field(default=None, description="Optional relative path with tests")
+    service: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+        description="Compose service to run tests in; by default the running service built from the repository root",
+    )
 
     @field_validator("path")
     @classmethod
@@ -171,20 +179,98 @@ def parse_coverage(output: str) -> float | None:
     return float(found[-1]) if found else None
 
 
+async def running_services(ctx: ToolContext, sandbox: SandboxClient) -> list[str]:
+    result = await sandbox.exec(
+        ["docker", "compose", "ps", "--services", "--status", "running"],
+        cwd=sandbox.workdir,
+        timeout_s=ctx.settings.sandbox_timeout_s,
+    )
+    if result.exit_code != 0:
+        raise ToolUnavailable(
+            f"Не удалось получить список сервисов docker compose: {truncate(mask_text(result.stderr), 300)}"
+        )
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+async def build_contexts(ctx: ToolContext, sandbox: SandboxClient) -> dict[str, str]:
+    """Service name -> normalized absolute build context; services without `build` are left out."""
+    result = await sandbox.exec(
+        ["docker", "compose", "config", "--format", "json"],
+        cwd=sandbox.workdir,
+        timeout_s=ctx.settings.sandbox_timeout_s,
+    )
+    if result.exit_code != 0:
+        return {}
+    try:
+        services = json.loads(result.stdout).get("services") or {}
+    except json.JSONDecodeError, AttributeError:
+        return {}
+    contexts: dict[str, str] = {}
+    for name, service in services.items():
+        build = service.get("build") if isinstance(service, dict) else None
+        context = build.get("context") if isinstance(build, dict) else build
+        if isinstance(context, str):
+            contexts[name] = posixpath.normpath(posixpath.join(sandbox.workdir, context))
+    return contexts
+
+
+def choose_test_service(running: list[str], contexts: dict[str, str], workdir: str, requested: str | None) -> str:
+    """Tests run where the student's dependencies are installed: inside the service built from the repo."""
+    if requested is not None:
+        if requested not in running:
+            raise ToolFailure(f"Сервис {requested} не запущен; запущены: {', '.join(running) or 'нет'}")
+        return requested
+    root = posixpath.normpath(workdir)
+    from_root = sorted(name for name in running if contexts.get(name) == root)
+    built = sorted(name for name in running if name in contexts)
+    candidates = from_root or built or (running if len(running) == 1 else [])
+    if not candidates:
+        raise ToolUnavailable(
+            "Не найден запущенный сервис docker compose, собранный из репозитория"
+            + (f" (запущены: {', '.join(running)})" if running else "")
+        )
+    return candidates[0]
+
+
+# The runner itself could not start: the student's tests did not run, so this is no verdict on them.
+_LAUNCH_FAILURE = re.compile(
+    r"OCI runtime exec failed|executable file not found|No module named pytest|service \"?[\w.-]+\"? is not running",
+    re.IGNORECASE,
+)
+
+
+def launch_failure(output: str, exit_code: int) -> str | None:
+    if exit_code == 0:
+        return None
+    line = next((line.strip() for line in output.splitlines() if _LAUNCH_FAILURE.search(line)), None)
+    if line:
+        return line
+    if exit_code in (126, 127):
+        return f"exit code {exit_code}"
+    return None
+
+
 async def app_run_tests(ctx: ToolContext, args: AppRunTestsArgs) -> ToolResultData:
     sandbox = require_sandbox(ctx)
     stack = await detect_stack(sandbox)
     if stack is None:
         raise ToolFailure("Не удалось определить стек проекта для запуска тестов")
-    cmd = test_command(stack, args.path)
+    running = await running_services(ctx, sandbox)
+    contexts = await build_contexts(ctx, sandbox) if args.service is None else {}
+    service = choose_test_service(running, contexts, sandbox.workdir, args.service)
+    exec_prefix = ["docker", "compose", "exec", "-T", service]
+    cmd = exec_prefix + test_command(stack, args.path)
     timeout = ctx.settings.test_timeout_s
     result = await sandbox.exec(cmd, cwd=sandbox.workdir, timeout_s=timeout)
     output = result.stdout + "\n" + result.stderr
     if stack == "python" and "unrecognized arguments: --cov" in output:
-        cmd = test_command(stack, args.path, coverage=False)
+        cmd = exec_prefix + test_command(stack, args.path, coverage=False)
         result = await sandbox.exec(cmd, cwd=sandbox.workdir, timeout_s=timeout)
         output = result.stdout + "\n" + result.stderr
     output = mask_text(output)
+    failure = launch_failure(output, result.exit_code)
+    if failure is not None and not result.timed_out:
+        raise ToolUnavailable(f"Тесты не запустились в сервисе {service}: {truncate(failure, 200)}")
     summary_lines = [line for line in output.splitlines() if _SUMMARY.search(line)]
     summary = summary_lines[-1].strip() if summary_lines else f"exit code {result.exit_code}"
     coverage = parse_coverage(output)
@@ -201,6 +287,7 @@ async def app_run_tests(ctx: ToolContext, args: AppRunTestsArgs) -> ToolResultDa
             "workspace_changed_by_agent": workspace_changed,
             "changed_paths": sorted(ctx.workspace_changes.paths)[:50],
             "stack": stack,
+            "service": service,
             "command": " ".join(cmd),
             "exit_code": result.exit_code,
             "timed_out": result.timed_out,
@@ -249,7 +336,10 @@ APP_TOOLS = [
     ),
     ToolSpec(
         name="app_run_tests",
-        description="Запустить тесты проекта с покрытием (команда выбирается по стеку проекта).",
+        description=(
+            "Запустить тесты проекта с покрытием внутри запущенного сервиса docker compose "
+            "(команда выбирается по стеку проекта, сервис — собранный из корня репозитория)."
+        ),
         args_model=AppRunTestsArgs,
         handler=app_run_tests,
         effect=lambda _args: ToolEffect.WRITE,
