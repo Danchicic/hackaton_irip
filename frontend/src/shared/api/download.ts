@@ -5,9 +5,9 @@ import { buildUrl } from "./request";
  * Скачивание файла (`GET /api/files/{id}/download`): методичка, своя работа, архив репозитория.
  *
  * Эндпоинт требует `Authorization: Bearer`, а токен живёт только в памяти, поэтому обычная
- * ссылка `<a href>` не подходит. Запрос идёт через общий клиент (refresh на 401),
- * браузер сам проходит редирект на presigned-ссылку хранилища, ответ сохраняется как blob
- * под исходным именем файла.
+ * ссылка `<a href>` не подходит. Запрос идёт через общий клиент (refresh на 401), backend
+ * отдаёт содержимое файла с того же origin (хранилище наружу не публикуется), ответ
+ * сохраняется как blob под исходным именем файла.
  */
 export async function downloadFile(fileId: string, fileName: string): Promise<void> {
   const response = await http.get<Blob>(buildUrl("/api/files/{file_id}/download", { file_id: fileId }), {

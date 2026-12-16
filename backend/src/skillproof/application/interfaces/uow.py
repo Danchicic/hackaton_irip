@@ -33,6 +33,15 @@ class UnitOfWork(ABC):
     similarity: r.SimilarityRepository
     agent_chats: r.AgentChatRepository
     agent_requests: r.AgentRequestRepository
+    ai_detections: r.AiDetectionRepository
+
+    @abstractmethod
+    async def lock(self, name: str) -> None:
+        """Serialize concurrent use cases on ``name`` until the end of the transaction.
+
+        Repeated clicks and retries of one operation run one after another, so the second one sees what the
+        first one committed instead of creating a hidden duplicate.
+        """
 
     @abstractmethod
     async def flush(self) -> None: ...

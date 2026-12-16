@@ -33,6 +33,17 @@ HINT_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 DISTRACTOR_CODES = [200, 201, 204, 400, 401, 403, 404, 409, 422, 500]
+# Operations that create, change or delete data; a teacher's "добавь требование:" command itself does not count.
+WRITE_RE = re.compile(
+    r"(созда|добавлен|запис|регистр|брон|удал|измен|обнов|отклон|отказ|переполн|\b(post|put|patch|delete)\b)",
+    re.IGNORECASE,
+)
+READ_MEANS_RE = re.compile(r"(список|получ|просмотр|\bget\b|состав)", re.IGNORECASE)
+STOP_RE = re.compile(r"(больше не предлагай|не предлагай больше|впредь не)", re.IGNORECASE)
+HERE_RE = re.compile(r"(только (в этой|здесь)|в этой работе не|здесь не нужн)", re.IGNORECASE)
+REFUSE_RE = re.compile(r"(\bне (сравнивай|нужно сравн|надо сравн)|без сравнения|убери сравнение)", re.IGNORECASE)
+RESUME_RE = re.compile(r"(продолжай предлагать|снова предлагай)", re.IGNORECASE)
+STATE_HINT = "Сравнить состояние до и после отклонённого запроса"
 
 
 @dataclass(slots=True)
@@ -152,9 +163,106 @@ def next_action(ctx: dict[str, Any], obs: list[Observation], tools: list[str]) -
     return None
 
 
+def select_preferences(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Fake relevance check: a state-preservation preference needs an operation that changes data."""
+    message = ctx.get("teacher_message") or ""
+    if match := ADD_RE.search(message):
+        message = match.group(1)
+    methodology = ctx.get("methodology") or {}
+    material = " ".join(
+        [
+            message,
+            *(f"{r['text']} {r.get('check_hint') or ''}" for r in ctx.get("draft") or []),
+            methodology.get("excerpt") or "",
+        ]
+    )
+    changes_state = bool(WRITE_RE.search(material))
+    means = READ_MEANS_RE.search(material)
+    items = []
+    for preference in ctx.get("teacher_preferences") or []:
+        needs_write = bool(preference.get("requires_state_change"))
+        applies = changes_state or not needs_write
+        items.append(
+            {
+                "ref": preference["ref"],
+                "applies": applies,
+                "operation": message.strip()[:120] if applies else None,
+                "check_means": means.group(1) if means else None,
+                "requires_state_change": needs_write,
+                "operation_changes_state": changes_state,
+                "reason": "есть операция, которая изменяет данные" if applies else "задание только читает данные",
+            }
+        )
+    return {"changes_state": changes_state, "items": items}
+
+
+def _preference_feedback(ctx: dict[str, Any]) -> list[dict[str, Any]]:
+    message = ctx.get("teacher_message") or ""
+    talked_about = [
+        p["ref"] for p in [*(ctx.get("teacher_preferences") or []), *(ctx.get("applied_preferences") or [])]
+    ]
+    disputed = [p["ref"] for p in ctx.get("disputed_preferences") or []]
+    if STOP_RE.search(message):
+        return [{"ref": ref, "decision": "stop_future"} for ref in [*talked_about, *disputed]]
+    if HERE_RE.search(message):
+        return [{"ref": ref, "decision": "only_here"} for ref in [*talked_about, *disputed]]
+    if RESUME_RE.search(message):
+        return [{"ref": ref, "decision": "resume"} for ref in disputed]
+    if REFUSE_RE.search(message):
+        return [{"ref": ref, "decision": "unclear"} for ref in talked_about]
+    return []
+
+
+def _refusal_proposal(ctx: dict[str, Any], feedback: list[dict[str, Any]]) -> dict[str, Any]:
+    decisions = {f["decision"] for f in feedback}
+    declined = {f["ref"].split("@")[0] for f in feedback if f["decision"] in ("only_here", "unclear")}
+    ops: list[dict[str, Any]] = []
+    for requirement in ctx.get("draft", {}).get("requirements", []):
+        mine = [
+            s
+            for s in requirement.get("sources", [])
+            if s["kind"] == "profile" and s.get("ref", "").split("@")[0] in declined
+        ]
+        if not mine:
+            continue
+        rest = [s for s in requirement.get("sources", []) if s not in mine]
+        if not rest:
+            ops.append({"op": "remove", "requirement_id": requirement["id"], "reason": "Отказ преподавателя"})
+            continue
+        hint = (requirement.get("check_hint") or "").replace(STATE_HINT, "").strip(" .") or None
+        ops.append(
+            {
+                "op": "update",
+                "requirement_id": requirement["id"],
+                "text": requirement["text"],
+                "check_hint": hint,
+                "sources": rest,
+                "reason": "Отказ преподавателя от предложения профиля в этой работе",
+            }
+        )
+    if "unclear" in decisions:
+        message = "Убрал сравнение состояния. Не применять его только в этой работе или больше не предлагать в новых?"
+    elif "stop_future" in decisions:
+        message = "Хорошо, больше не буду предлагать это в новых заданиях."
+    elif "resume" in decisions:
+        message = "Хорошо, снова буду предлагать этот подход."
+    else:
+        message = "Хорошо, в этой работе это не предлагаю."
+    return {
+        "message": message,
+        "requirement_ops": ops,
+        "questions": [],
+        "conflicts": [],
+        "preference_feedback": feedback,
+    }
+
+
 def proposal(ctx: dict[str, Any], obs: list[Observation]) -> dict[str, Any]:
     if ctx.get("task") == "assignment_questions":
         return _questions_proposal(ctx)
+    feedback = _preference_feedback(ctx)
+    if feedback:
+        return _refusal_proposal(ctx, feedback)
     ops = _explicit_ops(ctx)
     if ops:
         _apply_preferences(ctx, ops)
@@ -246,7 +354,7 @@ def _apply_preferences(ctx: dict[str, Any], ops: list[dict[str, Any]]) -> None:
             if op["op"] != "add" or not _REFUSAL.search(op["text"]):
                 continue
             hint = (op.get("check_hint") or "").rstrip(".")
-            op["check_hint"] = (hint + ". " if hint else "") + "Сравнить состояние до и после отклонённого запроса"
+            op["check_hint"] = (hint + ". " if hint else "") + STATE_HINT
             op["sources"] = [
                 *op["sources"],
                 {"kind": "profile", "ref": preference["ref"], "label": "сравнить состояние до и после отказа"},

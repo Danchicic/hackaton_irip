@@ -340,6 +340,31 @@ class StudentRef(Schema):
     full_name: str
 
 
+AiGenerationStatus = Literal[
+    "pending",
+    "running",
+    "done",
+    "partial",
+    "insufficient_data",
+    "unsupported_language",
+    "not_applicable",
+    "disabled",
+    "failed",
+    "not_checked",
+]
+AI_STATUS_DESCRIPTION = (
+    "Состояние расчёта вероятности ИИ-генерации текущей попытки: `pending`/`running` — «Проверяем»; "
+    "`done` — процент; `partial` — процент по обработанному материалу и «Проверено частично»; "
+    "`insufficient_data` — «Недостаточно данных»; `unsupported_language` — «Язык не поддерживается»; "
+    "`not_applicable` (ZIP с компьютера), `disabled`, `not_checked` (работа сдана до появления расчёта) — «—»; "
+    "`failed` — «Проверка недоступна»"
+)
+AI_PERCENT_DESCRIPTION = (
+    "Целое 0–100 только для `done` и `partial`: вероятность модели × 100, округление половины вверх, "
+    "считается один раз на сервере. Иначе `null`. Сигнал только для преподавателя: на оценку не влияет"
+)
+
+
 class AssignmentSubmissionRow(Schema):
     student: StudentRef
     submission_id: uuid.UUID | None = Field(description="`null` — студент не сдал работу")
@@ -348,7 +373,8 @@ class AssignmentSubmissionRow(Schema):
     review_status: RunStatus | None
     similarity_percent: int | None
     similarity_level: SimilarityLevel | None
-    ai_generation_percent: int | None = Field(description="В первой версии всегда `null` (показывать «—»)")
+    ai_generation_percent: int | None = Field(description=AI_PERCENT_DESCRIPTION)
+    ai_generation_status: AiGenerationStatus = Field(description=AI_STATUS_DESCRIPTION)
     requirements_passed: int | None
     requirements_total: int | None
     grade: int | None = Field(description="`null` → «Оценить»")
@@ -380,9 +406,92 @@ class AttemptInfo(Schema):
 class SubmissionMetrics(Schema):
     similarity_percent: int | None
     similarity_level: SimilarityLevel | None
-    ai_generation_percent: int | None
+    ai_generation_percent: int | None = Field(description=AI_PERCENT_DESCRIPTION)
+    ai_generation_status: AiGenerationStatus = Field(description=AI_STATUS_DESCRIPTION)
     requirements_passed: int | None
     requirements_total: int | None
+
+
+class AiDetectionLanguageCount(Schema):
+    language: Literal["python", "java", "cpp"]
+    files: int
+
+
+class AiDetectionExclusion(Schema):
+    reason: Literal[
+        "dependency",
+        "build_artifact",
+        "vcs",
+        "generated",
+        "binary",
+        "template",
+        "ambiguous_language",
+        "unsupported_language",
+        "read_limit",
+        "volume_limit",
+        "empty",
+        "not_source",
+    ] = Field(description="Почему файлы не отправлены модели")
+    count: int
+    examples: list[str] = Field(description="До 10 путей для примера")
+
+
+class AiDetectionCodeCoverage(Schema):
+    files_checked: int = Field(description="Файлов отправлено модели")
+    languages: list[AiDetectionLanguageCount]
+    tokens: int | None = Field(description="Содержательных токенов, учтённых моделью")
+    windows: int | None
+    excluded: list[AiDetectionExclusion]
+    unsupported_languages: list[str] = Field(description="«JavaScript (3)» — исходники, которые модель не проверяет")
+    template_applied: bool = Field(description="Стартовый код версии задания вычтен")
+
+
+class AiDetectionTextCoverage(Schema):
+    extracted_chars: int = Field(description="Символов текста из разбора документа (без служебной пометки)")
+    sent_chars: int = Field(description="Символов отправлено модели после исключений")
+    processed_chars: int | None = Field(description="Символов, обработанных моделью")
+    processed_share: float | None = Field(description="Доля отправленного текста, обработанная моделью, 0–1")
+    source_truncated: bool = Field(description="Разбор документа обрезал текст: исходный объём неизвестен")
+    model_truncated: bool
+    truncation_reason: Literal["max_chars", "max_windows"] | None
+    excluded_methodology_chars: int
+    excluded_code_chars: int
+    methodology_applied: bool
+
+
+class AiDetectionCoverage(Schema):
+    code: AiDetectionCodeCoverage | None
+    text: AiDetectionTextCoverage | None
+
+
+class AiDetection(Schema):
+    status: AiGenerationStatus = Field(description=AI_STATUS_DESCRIPTION)
+    kind: Literal["code", "text"] | None = Field(
+        description="`code` — исходники GitHub (CodeGenDetect-CodeBert), `text` — отчёт (ModernBERT), "
+        "`null` — формат без расчёта"
+    )
+    percent: int | None = Field(description=AI_PERCENT_DESCRIPTION)
+    probability: float | None = Field(description="Исходная вероятность модели 0–1 без округления")
+    model_id: str | None
+    model_revision: str | None
+    algorithm_version: str | None = Field(description="Версия подготовки SkillProof и агрегации детектора")
+    input_fingerprint: str | None = Field(description="sha256 подготовленного входа модели")
+    commit_sha: str | None = Field(description="Коммит, по снимку которого считали (GitHub)")
+    coverage: AiDetectionCoverage | None
+    reason: str | None = Field(description="Причина частичного охвата, отсутствия числа или сбоя — безопасный текст")
+    attempts: int = Field(description="Сколько раз запускался расчёт")
+    checked_at: datetime | None
+    can_rerun: bool = Field(description="Доступен повтор расчёта по сохранённому входу")
+
+
+class AiDetectionRerunAccepted(Schema):
+    status: AiGenerationStatus
+
+
+class AiDetectionInput(Schema):
+    fingerprint: str = Field(description="sha256 канонического JSON `payload`")
+    algorithm_version: str
+    payload: dict[str, Any] = Field(description="Точное тело `POST /v1/detect` детектора")
 
 
 class ReviewSummary(Schema):
@@ -441,6 +550,9 @@ class TeacherSubmission(Schema):
     sandbox_status: SandboxStatus | None = Field(description="Состояние песочницы для строки чата (GitHub)")
     chat_id: uuid.UUID | None
     grade: GradeInfo | None
+    ai_detection: AiDetection = Field(
+        description="Вероятность ИИ-генерации: источник, модель, охват, причина (только преподавателю)"
+    )
     scenarios: list[ScenarioCheck] = Field(
         description="Утверждённые сценарии проверок, выполненные в последней проверке (только преподавателю)"
     )

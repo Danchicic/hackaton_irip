@@ -9,10 +9,12 @@ import typer
 from dishka import AsyncContainer
 
 from skillproof.application.academic.demo import DemoBuilder
+from skillproof.application.academic.organizer import OrganizerSeeder, new_kit
 from skillproof.application.academic.seed import SeedImporter, UserAdminService
 from skillproof.domain.common.errors import DomainError
+from skillproof.domain.identity.entities import Role
 from skillproof.presentation.cli.openapi import DEFAULT_PATH, dump_openapi, render_openapi
-from skillproof.presentation.cli.seed_file import load_seed
+from skillproof.presentation.cli.seed_file import load_seed, parse_seed
 
 app = typer.Typer(help="SkillProof backend CLI", no_args_is_help=True)
 
@@ -86,6 +88,46 @@ def demo() -> None:
     typer.echo(f"assignments: {report.assignments}, submissions: {report.submissions}")
     if report.skipped:
         typer.echo("already present: " + "; ".join(report.skipped))
+
+
+@app.command("organizer")
+def organizer(
+    kit: Path = typer.Option(..., "--kit", exists=True, file_okay=False, help="Папка organizer-kit с seed.yaml"),
+) -> None:
+    """Стенд организатора: учётные записи, задания и синтетические работы набора (идемпотентно).
+
+    Пароли новых учётных записей — из SKILLPROOF_TEACHER_PASSWORD и SKILLPROOF_STUDENT_PASSWORD.
+    """
+    import os
+
+    import yaml
+
+    raw: dict[str, Any] = yaml.safe_load((kit / "seed.yaml").read_text(encoding="utf-8")) or {}
+    passwords = {
+        Role.TEACHER: os.environ.get("SKILLPROOF_TEACHER_PASSWORD", ""),
+        Role.STUDENT: os.environ.get("SKILLPROOF_STUDENT_PASSWORD", ""),
+    }
+    for role, value in passwords.items():
+        if len(value) < 8:
+            typer.secho(
+                f"password for {role.value} accounts must be at least 8 characters", fg=typer.colors.RED, err=True
+            )
+            raise typer.Exit(2)
+    data = new_kit(parse_seed(raw.get("structure") or {}), raw.get("assignments") or [], kit)
+
+    async def action(c: AsyncContainer) -> Any:
+        return await (await c.get(OrganizerSeeder)).run(data, passwords)
+
+    report = _run(action)
+    typer.echo(f"users created: {report.created_users}")
+    for title in report.assignments_created:
+        typer.echo(f"assignment created: {title}")
+    typer.echo(
+        f"assignments kept: {len(report.assignments_kept)}; deadlines extended: {len(report.deadlines_extended)}"
+    )
+    for item in report.submissions_created:
+        typer.echo(f"work submitted: {item}")
+    typer.echo(f"works kept: {report.submissions_kept}")
 
 
 @app.command("set-password")

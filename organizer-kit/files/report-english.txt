@@ -1,0 +1,3 @@
+Practical work 2. Response time study
+
+The service was started locally with docker compose. We sent one hundred requests with one, five and twenty parallel clients. The median grew from 18 ms to 140 ms, and the 90th percentile reached 410 ms with twenty clients. The database connection pool was the bottleneck; raising it to twenty connections helped.

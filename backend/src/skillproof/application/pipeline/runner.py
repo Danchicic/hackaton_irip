@@ -11,6 +11,7 @@ from datetime import timedelta
 
 import structlog
 
+from skillproof.application.detection.service import AiDetectionScheduler
 from skillproof.application.files.archive import normalize_archive
 from skillproof.application.files.service import archive_limits
 from skillproof.application.interfaces.clock import Clock
@@ -24,7 +25,7 @@ from skillproof.application.pipeline.compose import parse_compose_ps
 from skillproof.application.submissions.common import notify_submission
 from skillproof.config import Settings
 from skillproof.domain.assignments.entities import SubmissionFormat
-from skillproof.domain.common.errors import ValidationError
+from skillproof.domain.common.errors import ConflictError, ValidationError
 from skillproof.domain.common.files import FileKind, StoredFile
 from skillproof.domain.common.ids import new_id
 from skillproof.domain.submissions.entities import (
@@ -60,6 +61,31 @@ class StageFailedError(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+class DeployFailedError(Exception):
+    """Launching the selected version failed: a fact about the environment or the build, with its log."""
+
+    def __init__(self, reason: str, log_tail: str, duration_ms: int) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.log_tail = log_tail
+        self.duration_ms = duration_ms
+
+
+@dataclass(frozen=True, slots=True)
+class DeployReport:
+    """Result of ``deploy_in_place``: which version of which attempt is running in which sandbox."""
+
+    sandbox_id: uuid.UUID
+    attempt_id: uuid.UUID
+    attempt_number: int
+    version: str
+    services: list[str]
+    log_tail: str
+    duration_ms: int
+    status: str = "deployed"  # deployed | failed
+    reason: str | None = None
 
 
 StatusCallback = Callable[[str], Awaitable[None]]
@@ -108,10 +134,12 @@ class PipelineService:
         storage: FileStorage,
         events: EventPublisher,
         tasks: TaskQueue,
+        detection: AiDetectionScheduler,
         clock: Clock,
         settings: Settings,
     ) -> None:
         self._uow = uow
+        self._detection = detection
         self._provider = provider
         self._storage = storage
         self._events = events
@@ -151,6 +179,8 @@ class PipelineService:
                         continue
                     ok = await self._execute_stage(box, ref, attempt, submission, stage, pin_commit=False)
                     failed = not ok
+                    if ok and code is StageCode.CLONE and attempt.kind is SubmissionFormat.GITHUB:
+                        await self._detection_snapshot_saved(attempt, submission)
         except Exception as exc:
             logger.exception("pipeline_crashed", error_type=type(exc).__name__)
             for code in (StageCode.CLONE, StageCode.BUILD, StageCode.UP):
@@ -166,6 +196,8 @@ class PipelineService:
             failed = True
 
         run.finished_at = self._clock.now()
+        if failed and attempt.kind is SubmissionFormat.GITHUB:
+            await self._detection_snapshot_missing(attempt)
         if failed:
             run.status = PipelineRunStatus.FAILED
             attempt.status = AttemptStatus.DEPLOY_FAILED
@@ -184,6 +216,19 @@ class PipelineService:
         if not failed:
             await self._tasks.enqueue(START_REVIEW, attempt_id=str(attempt.id))
 
+    async def _detection_snapshot_saved(self, attempt: SubmissionAttempt, submission: Submission) -> None:
+        """Queue the AI-generation check on the saved commit. Its failure never stops the deployment."""
+        try:
+            await self._detection.snapshot_saved(attempt, submission)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("ai_detection_queue_failed", error_type=type(exc).__name__)
+
+    async def _detection_snapshot_missing(self, attempt: SubmissionAttempt) -> None:
+        try:
+            await self._detection.snapshot_missing(attempt)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("ai_detection_mark_failed", error_type=type(exc).__name__)
+
     # --- sandbox for review and chat -------------------------------------------------------------
 
     async def ensure_deployed(
@@ -200,10 +245,7 @@ class PipelineService:
                 return sandbox
             sandbox.status = SandboxStatus.STOPPED
             await self._uow.commit()
-        redeployable = (attempt.repo_url is not None and attempt.commit_sha is not None) or (
-            attempt.kind is SubmissionFormat.ARCHIVE and attempt.archive_file_id is not None
-        )
-        if not redeployable:
+        if not self._redeployable(attempt):
             return None
         submission = await self._uow.submissions.get(attempt.submission_id)
         assert submission is not None
@@ -236,8 +278,132 @@ class PipelineService:
             await on_status("ready")
         return fresh
 
+    async def chat_sandbox(self, attempt: SubmissionAttempt) -> tuple[Sandbox, bool] | None:
+        """The attempt's sandbox for the teacher chat and whether the project is running in it.
+
+        Nothing is (re)deployed here: launching the selected version is the agent's own action (tool
+        ``app_deploy`` → gateway ``POST /deploy``, section 7.3). A stopped or expired sandbox is reported as
+        stopped; an attempt that never had a sandbox row gets a ``stopped`` placeholder, so the chat token can be
+        bound to it. ``None`` — there is nothing to launch (no stored version of the work).
+        """
+        sandbox = await self._uow.sandboxes.latest_for_attempt(attempt.id)
+        if sandbox is not None and sandbox.status is SandboxStatus.DEPLOYED and sandbox.external_ref:
+            if await self._provider.is_alive(self._ref(sandbox)):
+                sandbox.expires_at = self._clock.now() + timedelta(seconds=self._settings.sandbox_ttl_s)
+                await self._uow.commit()
+                return sandbox, True
+            sandbox.status = SandboxStatus.STOPPED
+            await self._uow.commit()
+        if not self._redeployable(attempt):
+            return None
+        if sandbox is None:
+            sandbox = Sandbox(attempt_id=attempt.id, provider=self._provider.kind, status=SandboxStatus.STOPPED)
+            self._uow.sandboxes.add(sandbox)
+            await self._uow.commit()
+        return sandbox, False
+
+    async def deploy_in_place(
+        self, sandbox: Sandbox, attempt: SubmissionAttempt, on_status: StatusCallback | None = None
+    ) -> DeployReport:
+        """Launch the attempt's checked version from scratch inside the same sandbox record.
+
+        The record keeps its id (the agent's token is bound to it); the VM and the project are recreated from
+        the stored snapshot: the pinned commit for GitHub, the normalized archive for ZIP. Raises ``ConflictError``
+        when there is nothing to launch or the sandbox is busy (deploy in progress, running automatic review).
+        """
+        if attempt.status is AttemptStatus.DEPLOYING:
+            raise ConflictError("sandbox.deploy_in_progress", "Работа ещё разворачивается после сдачи")
+        if not self._redeployable(attempt):
+            raise ConflictError("sandbox.not_redeployable", "Нет сохранённой версии работы для запуска")
+        if sandbox.status in {SandboxStatus.PROVISIONING, SandboxStatus.READY}:
+            raise ConflictError("sandbox.deploy_in_progress", "Среда уже запускается")
+        if await self._uow.review_runs.has_active(attempt.id):
+            raise ConflictError("sandbox.busy", "Идёт автопроверка этой попытки: перезапуск среды прервал бы её")
+        submission = await self._uow.submissions.get(attempt.submission_id)
+        assert submission is not None
+        started = time.monotonic()
+        old = self._ref(sandbox) if sandbox.external_ref else None
+        sandbox.status = SandboxStatus.PROVISIONING
+        sandbox.external_ref = None
+        await self._uow.commit()
+        if on_status:
+            await on_status("provisioning")
+        if old is not None:
+            try:
+                await self._provider.destroy(old)
+            except Exception as exc:  # noqa: BLE001 - a dead container must not block the new launch
+                logger.warning("sandbox_destroy_failed", sandbox_id=str(sandbox.id), error_type=type(exc).__name__)
+        logs: list[str] = []
+        try:
+            spec = SandboxSpec(
+                attempt_id=attempt.id,
+                sandbox_id=sandbox.id,
+                cpus=self._settings.sandbox_cpus,
+                memory_mb=self._settings.sandbox_memory_mb,
+                disk_mb=self._settings.sandbox_disk_mb,
+                ttl=timedelta(seconds=self._settings.sandbox_ttl_s),
+                labels={"skillproof.attempt": str(attempt.id)},
+            )
+            ref = await self._provider.create(spec)
+            sandbox.external_ref = ref.external_ref
+            sandbox.workdir = ref.workdir
+            sandbox.status = SandboxStatus.READY
+            await self._uow.commit()
+            if on_status:
+                await on_status("deploying")
+            async with await self._provider.connect(ref) as box:
+                for code in (StageCode.CLONE, StageCode.BUILD, StageCode.UP):
+                    stage = PipelineStage(run_id=uuid.UUID(int=0), code=code, position=0)
+                    ok = await self._execute_stage(box, ref, attempt, submission, stage, pin_commit=True, persist=False)
+                    logs.append(stage.log_tail or "")
+                    if not ok:
+                        raise StageFailedError(stage.error_excerpt or code.value)
+                ps = await box.exec(["docker", "compose", "ps", "--format", "json"], cwd=ref.workdir, timeout_s=30)
+                services = [
+                    str(s.get("Service") or s.get("Name"))
+                    for s in parse_compose_ps(ps.stdout)
+                    if s.get("State") == "running"
+                ]
+        except Exception as exc:
+            logger.warning("sandbox_deploy_failed", sandbox_id=str(sandbox.id), error_type=type(exc).__name__)
+            if sandbox.external_ref:
+                await self._destroy(sandbox)
+            sandbox.status = SandboxStatus.FAILED
+            await self._uow.commit()
+            if on_status:
+                await on_status("failed")
+            reason = exc.reason if isinstance(exc, StageFailedError) else type(exc).__name__
+            duration_ms = int((time.monotonic() - started) * 1000)
+            raise DeployFailedError(reason, "\n".join(logs)[-3000:], duration_ms) from exc
+        sandbox.status = SandboxStatus.DEPLOYED
+        sandbox.expires_at = self._clock.now() + timedelta(seconds=self._settings.sandbox_ttl_s)
+        await self._uow.commit()
+        if on_status:
+            await on_status("ready")
+        return DeployReport(
+            sandbox_id=sandbox.id,
+            attempt_id=attempt.id,
+            attempt_number=attempt.number,
+            version=await self.version_label(attempt),
+            services=services,
+            log_tail="\n".join(logs)[-3000:],
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+
     def ref_of(self, sandbox: Sandbox) -> SandboxRef:
         return self._ref(sandbox)
+
+    @staticmethod
+    def _redeployable(attempt: SubmissionAttempt) -> bool:
+        return (attempt.repo_url is not None and attempt.commit_sha is not None) or (
+            attempt.kind is SubmissionFormat.ARCHIVE and attempt.archive_file_id is not None
+        )
+
+    async def version_label(self, attempt: SubmissionAttempt) -> str:
+        if attempt.kind is SubmissionFormat.ARCHIVE and attempt.archive_file_id is not None:
+            stored = await self._uow.files.get(attempt.archive_file_id)
+            return f"archive sha256 {stored.sha256}" if stored else "archive"
+        return f"commit {attempt.commit_sha}"
 
     # --- internals -------------------------------------------------------------------------------
 

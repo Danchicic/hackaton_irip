@@ -144,9 +144,10 @@ class ToolExecutor:
             execution = ToolExecution(call_id, name, ok=True, result=data.result, evidence=evidence, draft=data.draft)
             status = ToolCallStatus.FINISHED
         except SandboxUnavailableError as exc:
-            execution = ToolExecution(
-                call_id, name, ok=False, unavailable=True, error=f"Песочница недоступна: {exc.reason}"
-            )
+            error = f"Песочница недоступна: {exc.reason}"
+            if exc.status_code == 410 and "app_deploy" in self._tools and name != "app_deploy":
+                error += ". Среда выбранной попытки остановлена: запусти её инструментом app_deploy и повтори"
+            execution = ToolExecution(call_id, name, ok=False, unavailable=True, error=error)
         except ToolUnavailable as exc:
             execution = ToolExecution(call_id, name, ok=False, unavailable=True, error=str(exc))
         except (SandboxRequestError, ToolFailure, DocumentError) as exc:
@@ -194,6 +195,8 @@ def _describe(name: str, args: dict[str, Any]) -> str:
             return "Журнал приложения"
         case "app_restart":
             return "Перезапуск приложения"
+        case "app_deploy":
+            return "Запуск выбранной работы на сервере"
         case "doc_search":
             return f"Поиск в документе: {args.get('query')}"
         case "doc_read":

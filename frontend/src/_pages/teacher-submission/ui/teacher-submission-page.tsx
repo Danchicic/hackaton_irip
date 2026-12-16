@@ -21,6 +21,7 @@ import {
   similarityMetric,
   type TeacherSubmission,
 } from "../model/metrics"
+import { AiDetectionCard } from "./ai-detection-card"
 import { GradeCard } from "./grade-card"
 import { MetricCards } from "./metric-cards"
 import { QuestionsTabs } from "./questions-tabs"
@@ -76,7 +77,8 @@ export function TeacherSubmissionPage({ submissionId }: { submissionId: string }
   const timeZone = useTimeZone()
   const query = useQuery(submissionQuery(submissionId))
 
-  // статусы проверки, оценка, вопросы, замечания, `sandbox.status` — перечитываем сдачу и вложенные запросы
+  // статусы проверки, оценка, вопросы, замечания, `sandbox.status`, `ai_detection.updated` — перечитываем сдачу
+  // и вложенные запросы
   useChannel(channels.submission(submissionId), {
     invalidate: [queryKeys.teacher.submission(submissionId)],
   })
@@ -107,6 +109,7 @@ export function TeacherSubmissionPage({ submissionId }: { submissionId: string }
                   ]}
                 />
                 <RequirementsCard submission={submission} />
+                <AiDetectionCard submission={submission} />
                 <QuestionsTabs submission={submission} />
               </div>
               <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-6">

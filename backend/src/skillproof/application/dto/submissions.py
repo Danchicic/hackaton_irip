@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Any
 
 from skillproof.application.dto.common import FileInfo, NamedRef, PersonRef
+from skillproof.application.dto.detection import AiDetectionDTO
 from skillproof.domain.assignments.entities import QuestionKind, SubmissionFormat
 from skillproof.domain.reviews.entities import RequirementResultStatus, RunStatus, SimilarityLevel
 from skillproof.domain.submissions.entities import (
@@ -34,6 +35,7 @@ class SubmissionRow:
     similarity_percent: int | None
     similarity_level: SimilarityLevel | None
     ai_generation_percent: int | None
+    ai_generation_status: str
     requirements_passed: int | None
     requirements_total: int | None
     grade: int | None
@@ -64,6 +66,7 @@ class SubmissionMetrics:
     similarity_percent: int | None
     similarity_level: SimilarityLevel | None
     ai_generation_percent: int | None
+    ai_generation_status: str
     requirements_passed: int | None
     requirements_total: int | None
 
@@ -121,6 +124,7 @@ class TeacherSubmissionDetail:
     sandbox_status: SandboxStatus | None
     chat_id: uuid.UUID | None
     grade: GradeDTO | None
+    ai_detection: AiDetectionDTO
     scenarios: list[ScenarioCheck] = field(default_factory=list)
 
 
@@ -335,6 +339,7 @@ class StudentSubmissionDTO:
     grade: GradeDTO | None
     attempts: list[StudentAttemptBrief]
     can_resubmit: bool
+    autocheck_notice: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -342,6 +347,14 @@ class SubmitInput:
     repo_url: str | None
     file_id: uuid.UUID | None
     comment: str | None
+    idempotency_key: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SubmitResult:
+    submission_id: uuid.UUID
+    attempt_id: uuid.UUID
+    replayed: bool = False
 
 
 @dataclass(frozen=True, slots=True)

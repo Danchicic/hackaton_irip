@@ -82,7 +82,11 @@ class ProfileService:
             if run is None or run.operation is not RunOperation.ASSIGNMENT_MESSAGE:
                 continue
             if run.input.get("use_memory") is False:
-                continue  # Turns written with the profile switched off never feed observations.
+                # Turns written with the profile switched off never feed observations. Only a marker of the
+                # teacher's reply is kept: later answers must not carry it into the analysis.
+                if message.role is ChatRole.TEACHER:
+                    turns.append({"message_id": str(message.id), "role": "skipped"})
+                continue
             if message.role is ChatRole.TEACHER:
                 turns.append(
                     {"message_id": str(message.id), "role": "teacher", "text": message.text[:TEACHER_TEXT_LIMIT]}
@@ -126,6 +130,12 @@ class ProfileService:
         except StructuredOutputError as exc:
             # Nothing was written: the previous profile stays intact and a retry is safe.
             raise AgentRunError("profile.invalid_output", str(exc)[:500]) from exc
+        except AgentRunError:
+            raise
+        except Exception as exc:
+            # The model provider (or another dependency) is unavailable before `save`: nothing was written either.
+            logger.warning("profile_update_failed", run_id=str(run.id), error=type(exc).__name__)
+            raise AgentRunError("profile.unavailable", f"Анализ профиля недоступен: {type(exc).__name__}") from exc
         result: dict[str, Any] = state.get("result", {})
         logger.info(
             "profile_updated",

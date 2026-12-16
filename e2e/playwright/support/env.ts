@@ -16,7 +16,7 @@ export interface RunMeta {
   discipline_other: string;
   teacher: string;
   teacher2: string;
-  students: Record<"s2" | "s4a" | "s4b" | "s5" | "s3a" | "s3b" | "s3c", string>;
+  students: Record<"s2" | "s2f" | "s4a" | "s4b" | "s4c" | "s4d" | "s5" | "s3a" | "s3b" | "s3c", string>;
 }
 
 // The run ids are fixed per process so that the global setup and the workers agree on them.

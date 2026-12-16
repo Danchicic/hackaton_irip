@@ -30,6 +30,8 @@ class SandboxAccess:
     gateway_url: str
     token: str
     workdir: str
+    # Chat only: ``running`` — the project is up; ``stopped`` — the agent launches it with ``app_deploy``.
+    status: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,3 +172,5 @@ class DocumentInspection:
     page_count: int | None
     text: str
     outline: list[dict[str, Any]] = field(default_factory=list)
+    # The agent service cut the text to its limit (and appended a truncation note): the full size is unknown.
+    text_truncated: bool = False

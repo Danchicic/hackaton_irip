@@ -12,6 +12,7 @@ TESTS_RE = re.compile(r"тест", re.IGNORECASE)
 DOUBLE_RE = re.compile(r"дважды|два\s+раза|повтор|одним\s+и\s+тем\s+же|тем\s+же|одним", re.IGNORECASE)
 LOGS_RE = re.compile(r"лог|журнал", re.IGNORECASE)
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+LAUNCH_RE = re.compile(r"запусти\w*\s+(выбранн\w+\s+)?(работ|приложени|проект)|на\s+сервере|разверн", re.IGNORECASE)
 
 
 def _message(ctx: dict[str, Any]) -> str:
@@ -36,6 +37,12 @@ def next_action(
             query = " ".join(stems(message)[:5]) or message[:100]
             return "doc_search", {"query": query}
         return None
+    if "app_deploy" in tools and not SCENARIO_RE.search(message):
+        launch = next((o for o in turn if o.name == "app_deploy"), None)
+        if launch is None and (ctx.get("sandbox_status") == "stopped" or LAUNCH_RE.search(message)):
+            return "app_deploy", {}
+        if launch is not None and launch.result.get("status") != "deployed":
+            return None
     if SCENARIO_RE.search(message) and "draft_scenario" in tools:
         if any(o.name == "draft_scenario" for o in turn):
             return None
@@ -62,6 +69,8 @@ def next_action(
         return None
     if TESTS_RE.search(message) and RUN_RE.search(message):
         return None if any(o.name == "app_run_tests" for o in turn) else ("app_run_tests", {})
+    if any(o.name == "app_deploy" for o in turn):
+        return None
     if LOGS_RE.search(message):
         return None if any(o.name == "app_logs" for o in turn) else ("app_logs", {"tail": 50})
     if "report_read" in tools and not any(o.name == "report_read" for o in turn):
@@ -121,6 +130,19 @@ def final_text(ctx: dict[str, Any], turn: list[Observation]) -> str:
         return f"Черновик сценария не создан: {draft.error}"
     if SCENARIO_RE.search(message):
         return "Пока нет выполненной проверки, которую можно оформить в сценарий."
+    launch = next((o for o in turn if o.name == "app_deploy" and o.ok), None)
+    prefix = ""
+    if launch is not None:
+        version = launch.result.get("version")
+        if launch.result.get("status") != "deployed":
+            return (
+                f"Запуск выбранной работы (попытка {launch.result.get('attempt_number')}, {version}) не удался: "
+                f"{launch.result.get('reason')}. Журнал сборки:\n{launch.result.get('log_tail')}"
+            )
+        prefix = (
+            f"Запустил выбранную работу на сервере: попытка {launch.result.get('attempt_number')}, {version}, "
+            f"сервисы: {', '.join(launch.result.get('services') or [])}.\n"
+        )
     http = [o for o in turn if o.name == "app_http_request" and o.ok]
     if http:
         lines = [
@@ -138,7 +160,13 @@ def final_text(ctx: dict[str, Any], turn: list[Observation]) -> str:
         )
         if handler:
             text += f"\nОбработчик: {handler}."
-        return text
+        statuses = {str(o.result.get("status")) for o in http}
+        related = [r for r in ctx.get("requirements") or [] if any(code in str(r.get("text")) for code in statuses)]
+        if related:
+            text += "\nПункты задания: " + "; ".join(f"«{r.get('text')}»" for r in related) + "."
+        return prefix + text
+    if prefix:
+        return prefix.strip()
     tests = next((o for o in turn if o.name == "app_run_tests"), None)
     if tests is not None:
         if tests.ok:

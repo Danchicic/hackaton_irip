@@ -1,5 +1,6 @@
 """Masking of secrets and personal data before the model, logs and stored evidence."""
 
+import hashlib
 import json
 import re
 from typing import Any
@@ -44,6 +45,19 @@ _SENSITIVE_NAME = (
 _KV_ANY = re.compile(rf"""(?P<key>{_SENSITIVE_NAME})(?P<q>["']?)(?P<val>[^"'\s,}}]+)(?P=q)""", re.IGNORECASE)
 # In source code only quoted literals are masked: `password = hash(pw)` is code, not a secret.
 _KV_QUOTED = re.compile(rf"""(?P<key>{_SENSITIVE_NAME})(?P<q>["'])(?P<val>[^"'\n]+)(?P=q)""", re.IGNORECASE)
+
+
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def email_fingerprint(email: str) -> str:
+    """Stable stand-in for an e-mail: the same address gives the same token, the address itself is not shown."""
+    return f"<email:{hashlib.sha256(email.strip().lower().encode()).hexdigest()[:8]}>"
+
+
+def fingerprint_emails(text: str) -> str:
+    """Replace e-mails with fingerprints: requests and answers can be matched by address without revealing it."""
+    return _EMAIL.sub(lambda m: email_fingerprint(m.group(0)), text)
 
 
 def mask_text(text: str, *, code: bool = False) -> str:

@@ -8,7 +8,7 @@ import { cn } from "cn"
 
 import { useTimeZone } from "@/shared/auth"
 import { formatDateTime } from "@/shared/lib/date"
-import { applyApiErrors } from "@/shared/lib/form"
+import { applyApiErrors, useSubmitLock } from "@/shared/lib/form"
 import { Button } from "@/shared/ui/button"
 import { Field, FieldError, FieldLabel } from "@/shared/ui/field"
 import { SectionCard } from "@/shared/ui/section-card"
@@ -34,8 +34,10 @@ export function GradeCard({ submission }: { submission: TeacherSubmission }) {
     defaultValues: { value: submission.grade?.value, comment: submission.grade?.comment ?? "" },
   })
   const { errors } = form.formState
+  const lock = useSubmitLock()
 
-  const onSubmit = form.handleSubmit((values) =>
+  // ошибка ввода (нет оценки) не сбрасывает комментарий: форма остаётся на месте, исправляется одно поле
+  const onSubmit = lock(form.handleSubmit((values) =>
     save.mutateAsync({ value: values.value, comment: values.comment || null }).then(
       (grade) => {
         form.reset({ value: grade.value, comment: grade.comment ?? "" })
@@ -45,7 +47,7 @@ export function GradeCard({ submission }: { submission: TeacherSubmission }) {
         applyApiErrors(error, form.setError, { fields: ["value", "comment"] })
       }
     )
-  )
+  ))
 
   return (
     <SectionCard>

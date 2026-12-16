@@ -9,15 +9,18 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from taskiq import AsyncBroker
 
 from skillproof.application.academic.demo import DemoBuilder
+from skillproof.application.academic.organizer import OrganizerSeeder
 from skillproof.application.academic.seed import SeedImporter, UserAdminService
 from skillproof.application.agents.processor import AgentRequestProcessor
 from skillproof.application.assignments.chat import AssignmentChatService
 from skillproof.application.assignments.drafts import AssignmentDraftService
+from skillproof.application.detection.service import AiDetectionScheduler, AiDetectionService
 from skillproof.application.files.service import FileService
 from skillproof.application.identity.auth import AuthService
 from skillproof.application.interfaces.agents import AgentClient
 from skillproof.application.interfaces.clock import Clock
 from skillproof.application.interfaces.code_hosting import CodeHostingChecker
+from skillproof.application.interfaces.detector import DetectorClient
 from skillproof.application.interfaces.events import EventPublisher
 from skillproof.application.interfaces.health import HealthChecker
 from skillproof.application.interfaces.queries import (
@@ -57,6 +60,7 @@ from skillproof.infrastructure.db.queries.submissions import SqlTeacherSubmissio
 from skillproof.infrastructure.db.queries.teacher import SqlTeacherAssignmentQueries
 from skillproof.infrastructure.db.session import create_engine, create_session_factory
 from skillproof.infrastructure.db.uow import SqlUnitOfWork
+from skillproof.infrastructure.detector.http_client import HttpDetectorClient
 from skillproof.infrastructure.events.redis_publisher import RedisEventPublisher
 from skillproof.infrastructure.github import GitHubChecker
 from skillproof.infrastructure.health import InfraHealthChecker
@@ -133,6 +137,10 @@ class InfrastructureProvider(Provider):
         return FakeAgentClient(redis, settings, http)
 
     @provide(scope=Scope.APP)
+    def detector(self, settings: Settings, http: httpx.AsyncClient) -> DetectorClient:
+        return HttpDetectorClient(http, settings)
+
+    @provide(scope=Scope.APP)
     def sandbox_provider(self, settings: Settings) -> SandboxProvider:
         if settings.sandbox_provider is SandboxProviderSetting.VM:
             return VmSandboxProvider()
@@ -164,6 +172,8 @@ class RequestProvider(Provider):
         + provide(MemoryService)
         + provide(ProfileService)
         + provide(SubmissionService)
+        + provide(AiDetectionScheduler)
+        + provide(AiDetectionService)
         + provide(PipelineService)
         + provide(SandboxGatewayService)
         + provide(SandboxReaper)
@@ -176,6 +186,7 @@ class RequestProvider(Provider):
         + provide(SeedImporter)
         + provide(UserAdminService)
         + provide(DemoBuilder)
+        + provide(OrganizerSeeder)
     )
 
 

@@ -84,3 +84,22 @@ async def test_rejected_file_operation_explains_the_reason(monkeypatch: pytest.M
     client = GatewaySandboxClient(SANDBOX, run_id=uuid4(), timeout_s=5, backend_url="http://api:8000")
     with pytest.raises(SandboxRequestError, match=r"sandbox\.path\.git.*\.git менять нельзя"):
         await client.delete_path("/workspace/.git", recursive=True)
+
+
+async def test_deploy_launches_through_the_gateway_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = {
+        "status": "deployed",
+        "sandbox_id": "sb-1",
+        "attempt_id": "a-1",
+        "attempt_number": 2,
+        "version": "archive sha256 " + "b" * 64,
+        "services": ["api"],
+        "log_tail": "Все сервисы запущены: 1",
+        "duration_ms": 21000,
+    }
+    seen = patch_transport(monkeypatch, lambda r: httpx.Response(200, json=body))
+    client = GatewaySandboxClient(SANDBOX, run_id=uuid4(), timeout_s=5, backend_url="http://api:8000")
+    result = await client.deploy()
+    assert str(seen[0].url) == "http://api:8000/internal/sandboxes/sb-1/deploy"
+    assert seen[0].method == "POST"
+    assert (result.status, result.attempt_number, result.services) == ("deployed", 2, ["api"])

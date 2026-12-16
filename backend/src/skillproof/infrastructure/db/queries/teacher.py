@@ -4,6 +4,7 @@ from typing import Any
 from sqlalchemy import Integer, case, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from skillproof.application.detection.views import NOT_CHECKED
 from skillproof.application.dto.assignments import (
     AssignmentCounters,
     AssignmentDraftDTO,
@@ -338,6 +339,7 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
     ) -> SubmissionRowsPage:
         assignment = await self._assignment_row(teacher_id, assignment_id)
         u, s, at, gr, sim = t.users.c, t.submissions.c, t.submission_attempts.c, t.grades.c, t.similarity_results.c
+        det = t.ai_detections.c
         review = latest_review_subquery()
         result = latest_result_subquery()
         similarity_pct = cast(func.round(sim.score * 100), Integer)
@@ -351,6 +353,8 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
                 review.c.status.label("review_status"),
                 sim.score,
                 similarity_pct.label("similarity_pct"),
+                det.percent.label("ai_percent"),
+                det.status.label("ai_status"),
                 result.c.requirements_passed,
                 result.c.requirements_total,
                 gr.value.label("grade"),
@@ -360,6 +364,7 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
                 .outerjoin(t.submission_attempts, at.id == s.current_attempt_id)
                 .outerjoin(t.grades, gr.attempt_id == at.id)
                 .outerjoin(t.similarity_results, sim.attempt_id == at.id)
+                .outerjoin(t.ai_detections, det.attempt_id == at.id)
                 .outerjoin(review, review.c.attempt_id == at.id)
                 .outerjoin(result, result.c.attempt_id == at.id)
             )
@@ -369,7 +374,8 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
             "student": u.full_name,
             "submitted_at": at.submitted_at,
             "similarity": sim.score,
-            "ai_generation": u.full_name,
+            # Only done/partial rows carry a percent; everything else (and «not submitted») sorts last.
+            "ai_generation": det.percent,
             "requirements": result.c.requirements_passed,
             "grade": gr.value,
             "status": at.status,
@@ -391,7 +397,8 @@ class SqlTeacherAssignmentQueries(TeacherAssignmentQueries):
                         if row.score is not None
                         else None
                     ),
-                    ai_generation_percent=None,
+                    ai_generation_percent=row.ai_percent,
+                    ai_generation_status=row.ai_status.value if row.ai_status else NOT_CHECKED,
                     requirements_passed=row.requirements_passed,
                     requirements_total=row.requirements_total,
                     grade=row.grade,

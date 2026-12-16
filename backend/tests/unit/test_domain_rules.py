@@ -144,3 +144,24 @@ def test_similarity_levels_and_grade_range() -> None:
     validate_grade(5)
     with pytest.raises(ValidationError):
         validate_grade(6)
+
+
+def test_manual_edit_drops_only_the_stale_profile_note() -> None:
+    from skillproof.domain.assignments.rules import without_stale_profile_note
+
+    sources = [
+        {
+            "kind": "profile",
+            "label": "Ваш подход, подтверждённый в 2 заданиях: сверять состав. Здесь: из-за дубликата",
+            "ref": "preference:abc@3",
+        },
+        {"kind": "methodology", "label": "metodichka.pdf", "ref": "п. 3"},
+    ]
+    result = without_stale_profile_note(sources)
+    assert result[0] == {
+        "kind": "profile",
+        "label": "Ваш подход, подтверждённый в 2 заданиях: сверять состав.",
+        "ref": "preference:abc@3",
+    }
+    assert result[1] == sources[1]
+    assert without_stale_profile_note(result) == result

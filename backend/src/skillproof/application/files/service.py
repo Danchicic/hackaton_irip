@@ -32,7 +32,6 @@ from skillproof.domain.identity.entities import Role
 logger = structlog.get_logger()
 
 MB = 1024 * 1024
-DOWNLOAD_URL_TTL = timedelta(minutes=5)
 AGENT_URL_TTL = timedelta(hours=1)
 ORPHAN_AGE = timedelta(hours=24)
 DOCUMENT_TYPES = [sniff.PDF, sniff.DOCX, sniff.TXT]
@@ -159,15 +158,15 @@ class FileService:
             page_count=stored.page_count,
         )
 
-    async def download_url(self, actor: AccessClaims, file_id: uuid.UUID) -> str:
+    async def download(self, actor: AccessClaims, file_id: uuid.UUID) -> tuple[StoredFile, bytes]:
+        """Access check + content. Files are streamed through the API (same origin as the UI): the storage is
+        never published, so downloads also work from a phone in the local network."""
         stored = await self._uow.files.get(file_id)
         if stored is None:
             raise NotFoundError("file.not_found", "Файл не найден")
         if not await self._access.can_download(file_id, actor.user_id):
             raise AccessDeniedError("file.forbidden", "Нет доступа к файлу")
-        return await self._storage.presigned_url(
-            stored.bucket, stored.object_key, DOWNLOAD_URL_TTL, filename=stored.original_name, public=True
-        )
+        return stored, await self._storage.get(stored.bucket, stored.object_key)
 
     async def agent_link(self, stored: StoredFile) -> FileLink:
         url = await self._storage.presigned_url(stored.bucket, stored.object_key, AGENT_URL_TTL, public=False)

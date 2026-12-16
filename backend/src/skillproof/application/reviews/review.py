@@ -176,6 +176,7 @@ class ReviewService:
         }
         evidence_by_id = {str(e.get("id")): e for e in teacher.get("evidence") or [] if isinstance(e, dict)}
         passed = 0
+        failed: set[uuid.UUID] = set()
         for item in teacher.get("requirements") or []:
             rid = _uuid(item.get("requirement_id"))
             if rid is None or rid not in version_requirements:
@@ -185,6 +186,8 @@ class ReviewService:
             except ValueError:
                 status = RequirementResultStatus.NOT_CHECKED
             passed += status is RequirementResultStatus.PASSED
+            if status is RequirementResultStatus.FAILED:
+                failed.add(rid)
             evidence = [evidence_by_id.get(str(eid), {"id": str(eid)}) for eid in item.get("evidence_ids") or []]
             self._uow.requirement_results.add(
                 RequirementResult(
@@ -221,11 +224,16 @@ class ReviewService:
         for f in student.get("feedback") or []:
             if isinstance(f, dict) and f.get("text"):
                 rid = _uuid(f.get("requirement_id"))
+                if rid not in failed:
+                    # A remark exists only for a confirmed violation of an approved criterion. `not_checked`
+                    # (launch error, unavailable model or tool) or an unknown criterion never becomes a remark.
+                    logger.warning("feedback_without_failed_requirement_dropped", requirement_id=str(rid))
+                    continue
                 self._uow.feedback.add(
                     StudentFeedbackItem(
                         attempt_id=attempt.id,
                         review_run_id=run.id,
-                        requirement_id=rid if rid in version_requirements else None,
+                        requirement_id=rid,
                         text=str(f["text"]),
                         visible_to_student=auto,
                     )

@@ -16,6 +16,7 @@ from skillproof.domain.assignments.entities import (
     VersionStatus,
 )
 from skillproof.domain.common.files import FileKind
+from skillproof.domain.detection.entities import AiDetectionKind, AiDetectionStatus
 from skillproof.domain.identity.entities import Role
 from skillproof.domain.reviews.entities import AgentRequestKind, ChatKind, RequirementResultStatus, RunStatus
 from skillproof.domain.submissions.entities import (
@@ -237,7 +238,9 @@ submission_attempts = table(
     sa.Column("comment", sa.Text, nullable=True),
     ts("submitted_at", nullable=False),
     sa.Column("status", enum(AttemptStatus), nullable=False),
+    sa.Column("idempotency_key", sa.String(100), nullable=True),
     sa.UniqueConstraint("submission_id", "number", name="uq_submission_attempts_number"),
+    sa.UniqueConstraint("submission_id", "idempotency_key", name="uq_submission_attempts_idempotency_key"),
 )
 pipeline_runs = table(
     "pipeline_runs",
@@ -363,6 +366,31 @@ similarity_results = table(
     jsonb("matches", default=sa.text("'[]'::jsonb")),
     sa.Column("excluded_template", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.UniqueConstraint("attempt_id", name="uq_similarity_results_attempt"),
+)
+ai_detections = table(
+    "ai_detections",
+    fk("attempt_id", "submission_attempts.id", ondelete="CASCADE", unique=True),
+    fk("assignment_version_id", "assignment_versions.id", ondelete="CASCADE"),
+    sa.Column("kind", enum(AiDetectionKind), nullable=True),
+    sa.Column("status", enum(AiDetectionStatus), nullable=False),
+    sa.Column("probability", sa.Float(precision=53), nullable=True),
+    sa.Column("percent", sa.SmallInteger, nullable=True),
+    sa.Column("model_id", sa.String(200), nullable=True),
+    sa.Column("model_revision", sa.String(100), nullable=True),
+    sa.Column("algorithm_version", sa.String(200), nullable=True),
+    sa.Column("input_fingerprint", sa.String(64), nullable=True, index=True),
+    sa.Column("input_object_key", sa.String(500), nullable=True),
+    sa.Column("source_sha256", sa.String(64), nullable=True),
+    sa.Column("commit_sha", sa.String(64), nullable=True),
+    jsonb("coverage", default=sa.text("'{}'::jsonb")),
+    sa.Column("reason", sa.Text, nullable=True),
+    sa.Column("attempts", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("generation", sa.Integer, nullable=False, server_default="0"),
+    ts("next_attempt_at"),
+    ts("started_at"),
+    ts("checked_at"),
+    sa.CheckConstraint("percent BETWEEN 0 AND 100", name="percent_range"),
+    sa.CheckConstraint("probability >= 0 AND probability <= 1", name="probability_range"),
 )
 
 sa.Index(

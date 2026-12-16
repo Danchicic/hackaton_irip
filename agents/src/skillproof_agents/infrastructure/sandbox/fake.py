@@ -15,6 +15,7 @@ from uuid import UUID
 from skillproof_agents.application.dto import SandboxRef
 from skillproof_agents.application.interfaces.sandbox import (
     DeleteResult,
+    DeployResult,
     ExecResult,
     FileContent,
     FileEntry,
@@ -128,8 +129,10 @@ def synthetic_files(*, leak_hash: bool) -> dict[str, str]:
 
 
 class SyntheticApp:
-    def __init__(self, *, leak_hash: bool) -> None:
+    def __init__(self, *, leak_hash: bool, allow_duplicates: bool = False) -> None:
         self.leak_hash = leak_hash
+        # Control fixture of story 4: a repeated registration is accepted again with 201 instead of 409.
+        self.allow_duplicates = allow_duplicates
         self.users: dict[str, dict[str, Any]] = {}
         self.log: list[str] = ["INFO:     Started server process [1]", "INFO:     Application startup complete."]
 
@@ -142,7 +145,7 @@ class SyntheticApp:
         if path == "/register" and method == "POST":
             if not isinstance(body, dict) or "email" not in body or "password" not in body:
                 return 422, {"detail": "email and password required"}
-            if body["email"] in self.users:
+            if body["email"] in self.users and not self.allow_duplicates:
                 self.log.append(f"WARNING:  duplicate registration for {body['email']}")
                 return 409, {"detail": "user exists"}
             user = {"id": len(self.users) + 1, "email": body["email"], "password_hash": FAKE_HASH}
@@ -172,6 +175,8 @@ class FakeSandboxClient(SandboxClient):
         tests_exit_code: int = 0,
         compose_services: dict[str, str | None] | None = None,
         on_call: Callable[[str], None] | None = None,
+        stopped: bool = False,
+        deploy_fails: bool = False,
     ) -> None:
         leak = app.leak_hash if app is not None else True
         self.files = files if files is not None else synthetic_files(leak_hash=leak)
@@ -189,6 +194,10 @@ class FakeSandboxClient(SandboxClient):
         self.calls: list[str] = []
         self.commands: list[list[str]] = []
         self._on_call = on_call
+        # A stopped sandbox answers 410 to everything but `deploy`, like the backend gateway.
+        self.stopped = stopped
+        self.deploy_fails = deploy_fails
+        self.deploys = 0
 
     @property
     def workdir(self) -> str:
@@ -200,6 +209,35 @@ class FakeSandboxClient(SandboxClient):
             self._on_call(name)
         if self.unavailable:
             raise SandboxUnavailableError(self.unavailable, status_code=503)
+        if self.stopped and name != "deploy":
+            raise SandboxUnavailableError("410 sandbox.gone", status_code=410)
+
+    async def deploy(self) -> DeployResult:
+        self._enter("deploy")
+        self.deploys += 1
+        if self.deploy_fails:
+            self.stopped = True
+            return DeployResult(
+                status="failed",
+                attempt_id="attempt-1",
+                attempt_number=1,
+                version="archive sha256 " + "a" * 64,
+                log_tail="$ docker compose build\nERROR: failed to solve: process exited with code 1",
+                duration_ms=1200,
+                reason="Команда завершилась с кодом 1",
+            )
+        # A fresh launch: the app starts with empty state, as after `docker compose up` on a new VM.
+        self.stopped = False
+        self.app = SyntheticApp(leak_hash=self.app.leak_hash, allow_duplicates=self.app.allow_duplicates)
+        return DeployResult(
+            status="deployed",
+            attempt_id="attempt-1",
+            attempt_number=1,
+            version="archive sha256 " + "a" * 64,
+            services=["api"],
+            log_tail="$ docker compose up -d\nВсе сервисы запущены: 1",
+            duration_ms=1500,
+        )
 
     def _rel(self, path: str) -> str:
         if path.startswith(self._workdir):
@@ -377,6 +415,7 @@ class FakeSandboxClientFactory(SandboxClientFactory):
             app=app,
             workdir=sandbox.workdir,
             unavailable="503 sandbox.not_ready" if "unavailable" in url else None,
+            stopped=sandbox.status == "stopped",
         )
         self.clients.append(client)
         return client

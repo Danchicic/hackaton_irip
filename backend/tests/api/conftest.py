@@ -1,7 +1,8 @@
 """API tests run the real application against a throwaway PostgreSQL database.
 
 External services (agents, MinIO, Redis, task queue, GitHub) are replaced by fakes. The database comes from
-the compose stand (`docker compose up -d postgres`); the tests are skipped when it is not reachable.
+the compose stand with dev ports (`docker compose -f docker-compose.yml -f compose.dev.yaml up -d postgres`)
+or any PostgreSQL at TEST_ADMIN_DSN; the tests are skipped when it is not reachable.
 """
 
 import os
@@ -28,7 +29,9 @@ from skillproof.application.academic.seed import (
 )
 from skillproof.application.interfaces.agents import AgentClient
 from skillproof.application.interfaces.code_hosting import CodeHostingChecker
+from skillproof.application.interfaces.detector import DetectorClient
 from skillproof.application.interfaces.events import EventPublisher
+from skillproof.application.interfaces.sandbox import SandboxProvider
 from skillproof.application.interfaces.storage import FileStorage
 from skillproof.application.interfaces.tasks import TaskQueue
 from skillproof.config import Settings
@@ -38,6 +41,8 @@ from skillproof.infrastructure.db.tables import metadata
 from skillproof.ioc import build_container
 from skillproof.main import create_app
 from tests.fakes.adapters import (
+    FakeDetectorClient,
+    FakeSandboxProvider,
     InMemoryStorage,
     PublicRepositories,
     RecordingEventPublisher,
@@ -57,6 +62,8 @@ class FakesProvider(Provider):
     events = provide(RecordingEventPublisher, provides=EventPublisher)
     agents = provide(StubAgentClient, provides=AgentClient)
     hosting = provide(PublicRepositories, provides=CodeHostingChecker)
+    detector = provide(FakeDetectorClient, provides=DetectorClient)
+    sandboxes = provide(FakeSandboxProvider, provides=SandboxProvider)
 
 
 @pytest.fixture(scope="session")
@@ -85,6 +92,8 @@ async def container(database_url: str) -> AsyncIterator[AsyncContainer]:
         cookie_secure=False,
         jwt_secret="test-secret-test-secret-test-secret-42",
         github_check_enabled=False,
+        ai_detection_code_enabled=True,
+        ai_detection_text_enabled=True,
         _env_file=None,
     )
     map_entities()

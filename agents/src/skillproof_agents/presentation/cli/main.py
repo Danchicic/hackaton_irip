@@ -1,4 +1,4 @@
-"""Maintenance CLI: `skillproof-agents api|worker|reindex-memory|resync-memory`."""
+"""Maintenance CLI: `skillproof-agents api|worker|reindex-memory|resync-memory|check-provider`."""
 
 import argparse
 import asyncio
@@ -23,7 +23,8 @@ async def _memory(action: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="skillproof-agents")
-    parser.add_argument("command", choices=["api", "worker", "reindex-memory", "resync-memory"])
+    parser.add_argument("command", choices=["api", "worker", "reindex-memory", "resync-memory", "check-provider"])
+    parser.add_argument("--json", action="store_true", help="check-provider: machine-readable output")
     args = parser.parse_args()
     if args.command == "api":
         from skillproof_agents.main import run
@@ -33,6 +34,10 @@ def main() -> None:
         from skillproof_agents.presentation.worker.main import main as worker_main
 
         worker_main()
+    elif args.command == "check-provider":
+        from skillproof_agents.presentation.cli.check import main as check_main
+
+        raise SystemExit(check_main(as_json=args.json))
     else:
         asyncio.run(_memory("reindex" if args.command == "reindex-memory" else "resync"))
 

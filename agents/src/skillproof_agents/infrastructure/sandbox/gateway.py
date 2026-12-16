@@ -8,6 +8,7 @@ import httpx
 from skillproof_agents.application.dto import SandboxRef
 from skillproof_agents.application.interfaces.sandbox import (
     DeleteResult,
+    DeployResult,
     ExecResult,
     FileContent,
     FileEntry,
@@ -160,6 +161,11 @@ class GatewaySandboxClient(SandboxClient):
             elapsed_ms=data.get("elapsed_ms"),
         )
 
+    async def deploy(self) -> DeployResult:
+        # A launch rebuilds the VM and the project: it takes as long as the first deployment.
+        response = await self._request("POST", "/deploy", timeout_s=DEPLOY_TIMEOUT_S)
+        return _deploy_result(response.json())
+
     async def logs(self, *, tail: int) -> str:
         response = await self._request("GET", "/logs", params={"tail": tail})
         if "application/json" in response.headers.get("content-type", ""):
@@ -171,6 +177,22 @@ class GatewaySandboxClient(SandboxClient):
                 return str(data.get("logs") or data.get("text") or "")
             return "\n".join(str(x) for x in data)
         return response.text
+
+
+DEPLOY_TIMEOUT_S = 600
+
+
+def _deploy_result(data: dict[str, Any]) -> DeployResult:
+    return DeployResult(
+        status=str(data.get("status") or "failed"),
+        attempt_id=str(data.get("attempt_id") or ""),
+        attempt_number=int(data.get("attempt_number") or 0),
+        version=str(data.get("version") or ""),
+        services=[str(s) for s in data.get("services") or []],
+        log_tail=str(data.get("log_tail") or ""),
+        duration_ms=data.get("duration_ms"),
+        reason=data.get("reason"),
+    )
 
 
 def _error_code(response: httpx.Response) -> str | None:

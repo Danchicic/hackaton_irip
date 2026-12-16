@@ -4,6 +4,7 @@ const metrics = (partial: Partial<TeacherSubmission["metrics"]>): TeacherSubmiss
   similarity_percent: 12,
   similarity_level: "low",
   ai_generation_percent: null,
+  ai_generation_status: "not_checked",
   requirements_passed: 5,
   requirements_total: 6,
   ...partial,
@@ -28,8 +29,13 @@ describe("metrics", () => {
     expect(similarityMetric(metrics({ similarity_percent: null, similarity_level: null }))).toMatchObject({ value: "—" });
   });
 
-  it("shows a dash for AI generation in v1", () => {
-    expect(aiGenerationMetric(metrics({})).value).toBe("—");
+  it("shows AI generation percent, a real 0 % and states without a number", () => {
+    expect(aiGenerationMetric(metrics({}))).toMatchObject({ value: "—", caption: "Не рассчитывается", tone: "neutral" });
+    expect(aiGenerationMetric(metrics({ ai_generation_status: "done", ai_generation_percent: 0 }))).toMatchObject({ value: "0 %", caption: "" });
+    expect(aiGenerationMetric(metrics({ ai_generation_status: "done", ai_generation_percent: 100 }))).toMatchObject({ value: "100 %" });
+    expect(aiGenerationMetric(metrics({ ai_generation_status: "partial", ai_generation_percent: 73 }))).toMatchObject({ value: "73 %", caption: "Проверено частично", tone: "neutral" });
+    expect(aiGenerationMetric(metrics({ ai_generation_status: "running" }))).toMatchObject({ value: "—", caption: "Проверяем" });
+    expect(aiGenerationMetric(metrics({ ai_generation_status: "failed" }))).toMatchObject({ caption: "Проверка недоступна" });
   });
 
   it("summarises requirements", () => {

@@ -2,7 +2,8 @@ import uuid
 
 import structlog
 
-from skillproof.application.dto.submissions import SubmitInput
+from skillproof.application.detection.service import AiDetectionScheduler
+from skillproof.application.dto.submissions import SubmitInput, SubmitResult
 from skillproof.application.interfaces.clock import Clock
 from skillproof.application.interfaces.code_hosting import CodeHostingChecker
 from skillproof.application.interfaces.events import EventPublisher
@@ -36,10 +37,12 @@ class SubmissionService:
         events: EventPublisher,
         storage: FileStorage,
         hosting: CodeHostingChecker,
+        detection: AiDetectionScheduler,
         clock: Clock,
         settings: Settings,
     ) -> None:
         self._uow = uow
+        self._detection = detection
         self._tasks = tasks
         self._events = events
         self._storage = storage
@@ -47,10 +50,21 @@ class SubmissionService:
         self._clock = clock
         self._settings = settings
 
-    async def submit(self, student_id: uuid.UUID, assignment_id: uuid.UUID, data: SubmitInput) -> uuid.UUID:
+    async def submit(self, student_id: uuid.UUID, assignment_id: uuid.UUID, data: SubmitInput) -> SubmitResult:
+        """New attempt. A retry with the same ``idempotency_key`` returns the attempt it created (no duplicate).
+
+        Concurrent submits of one student to one assignment run one after another (double click, retry after a
+        lost response), so attempt numbers stay gapless and a repeated key is always seen.
+        """
+        await self._uow.lock(f"submission:{assignment_id}:{student_id}")
         assignment, version = await self._load_for_student(student_id, assignment_id)
         now = self._clock.now()
         submission = await self._uow.submissions.get_by_student(assignment.id, student_id)
+        if submission is not None and data.idempotency_key:
+            existing = await self._uow.attempts.get_by_idempotency_key(submission.id, data.idempotency_key)
+            if existing is not None:
+                logger.info("submission_replayed", attempt_id=str(existing.id), number=existing.number)
+                return SubmitResult(submission_id=submission.id, attempt_id=existing.id, replayed=True)
         has_submission = submission is not None and submission.current_attempt_id is not None
         rules.ensure_can_submit(version.deadline_at, now, has_submission)
 
@@ -93,10 +107,13 @@ class SubmissionService:
             repo_url=repo_url,
             file_id=file_id,
             comment=(data.comment or "").strip() or None,
+            idempotency_key=data.idempotency_key or None,
         )
         self._uow.attempts.add(attempt)
         await self._uow.flush()
         run = await self._new_run(attempt, number=1) if is_code else None
+        # The previous attempt's percent disappears with the switch of ``current_attempt_id``.
+        detect_now = self._detection.register(attempt)
         submission.current_attempt_id = attempt.id
         await self._uow.commit()
 
@@ -104,9 +121,11 @@ class SubmissionService:
             await self._tasks.enqueue(RUN_PIPELINE, attempt_id=str(attempt.id), run_id=str(run.id))
         else:
             await self._tasks.enqueue(START_REVIEW, attempt_id=str(attempt.id))
+        if detect_now:  # a separate task: never delays the review
+            await self._detection.enqueue(attempt.id)
         await notify_submission(self._events, submission, "submission.status_changed", {"status": attempt.status.value})
         logger.info("submission_created", attempt_id=str(attempt.id), number=attempt.number, kind=attempt.kind.value)
-        return submission.id
+        return SubmitResult(submission_id=submission.id, attempt_id=attempt.id)
 
     async def rerun_pipeline(self, student_id: uuid.UUID, assignment_id: uuid.UUID) -> None:
         submission, attempt = await self._current_attempt(student_id, assignment_id)

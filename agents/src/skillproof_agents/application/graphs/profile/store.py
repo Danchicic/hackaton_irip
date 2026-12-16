@@ -10,7 +10,7 @@ No read uses the bare ("teacher_profile", teacher) prefix, which would capture e
 
 from typing import Any
 
-from langgraph.store.base import BaseStore
+from langgraph.store.base import BaseStore, PutOp
 
 from skillproof_agents.domain.profile import Preference, PreferenceScope
 
@@ -74,15 +74,32 @@ class ProfileStore:
         preference = Preference.from_dict(item.value)
         return preference if preference.teacher_id == teacher_id else None
 
+    async def snapshot(self, teacher_id: str, discipline_id: str) -> dict[str, int]:
+        """Version of every preference visible to the assignment: any change by another writer changes it."""
+        return {p.id: p.version for p in await self.visible(teacher_id, discipline_id)}
+
     async def put(self, preference: Preference) -> None:
-        namespace = namespace_of(preference)
-        previous = await self._store.aget(index_ns(preference.teacher_id), preference.id)
-        if previous is not None and tuple(previous.value["namespace"]) != namespace:
-            await self._store.adelete(tuple(previous.value["namespace"]), preference.id)
-        await self._store.aput(namespace, preference.id, preference.to_dict(), index=False)
-        await self._store.aput(
-            index_ns(preference.teacher_id), preference.id, {"namespace": list(namespace)}, index=False
-        )
+        await self.put_many([preference])
+
+    async def put_many(
+        self, preferences: list[Preference], record: tuple[str, str, dict[str, Any]] | None = None
+    ) -> None:
+        """Writes preferences (and the assignment record) in one store batch: one statement pipeline in Postgres."""
+        ops: list[PutOp] = []
+        for preference in preferences:
+            namespace = namespace_of(preference)
+            previous = await self._store.aget(index_ns(preference.teacher_id), preference.id)
+            if previous is not None and tuple(previous.value["namespace"]) != namespace:
+                ops.append(PutOp(tuple(previous.value["namespace"]), preference.id, None))
+            ops.append(PutOp(namespace, preference.id, preference.to_dict(), index=False))
+            ops.append(
+                PutOp(index_ns(preference.teacher_id), preference.id, {"namespace": list(namespace)}, index=False)
+            )
+        if record is not None:
+            teacher_id, assignment_id, value = record
+            ops.append(PutOp(assignments_ns(teacher_id), assignment_id, value, index=False))
+        if ops:
+            await self._store.abatch(ops)
 
     async def assignment_record(self, teacher_id: str, assignment_id: str) -> dict[str, Any] | None:
         item = await self._store.aget(assignments_ns(teacher_id), assignment_id)

@@ -11,6 +11,7 @@ import { routes } from "@/shared/config"
 import { formatCount, WORDS } from "@/shared/lib/plural"
 
 import type { TeacherSubmission } from "../model/metrics"
+import { useOpenSource } from "./source-viewer"
 
 const GITHUB_SUGGESTIONS = ["Запусти тесты и покажи покрытие по модулям", "Проверь, что проект запускается одной командой"]
 const DOCUMENT_SUGGESTIONS = ["Где в работе описана архитектура?", "Есть ли в работе выводы по результатам?"]
@@ -23,6 +24,7 @@ export function SubmissionChat({ submission }: { submission: TeacherSubmission }
   const adapter = useMemo(() => submissionChatAdapter(submission.id), [submission.id])
   const queryClient = useQueryClient()
   const router = useRouter()
+  const openSource = useOpenSource()
   const { attempt } = submission
   const isDocument = attempt.kind === "file"
   const file = attempt.file
@@ -41,6 +43,7 @@ export function SubmissionChat({ submission }: { submission: TeacherSubmission }
       subtitle={isDocument ? documentLine : undefined}
       placeholder={isDocument ? "Спросите по документу…" : "Попросите агента проверить код…"}
       suggestions={isDocument ? DOCUMENT_SUGGESTIONS : GITHUB_SUGGESTIONS}
+      onOpenFile={isDocument ? undefined : openSource}
       onEvent={(event) => {
         if (event.event === "scenario.drafted") {
           void queryClient.invalidateQueries({

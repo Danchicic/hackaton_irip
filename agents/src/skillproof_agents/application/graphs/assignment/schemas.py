@@ -59,6 +59,25 @@ class SkippedRuleOut(BaseModel):
     reason: str = Field(description="Почему правило дисциплины не относится к этому заданию")
 
 
+class SkippedPreferenceOut(BaseModel):
+    ref: str = Field(description="ref предпочтения из teacher_preferences")
+    reason: str = Field(description="Почему предпочтение не применено в этом задании")
+
+
+class PreferenceFeedbackOut(BaseModel):
+    """Что преподаватель сказал в этом сообщении о предпочтении из профиля."""
+
+    ref: str = Field(description="ref из teacher_preferences, applied_preferences или disputed_preferences")
+    decision: Literal["only_here", "stop_future", "unclear", "resume"] = Field(
+        description=(
+            "only_here — не применять только в этой работе («только здесь», «в этой работе не нужно»); "
+            "stop_future — больше не предлагать в новых заданиях; "
+            "unclear — отказ есть, но непонятно, только здесь или навсегда (тогда спроси в message); "
+            "resume — преподаватель просит снова предлагать спорное предпочтение"
+        )
+    )
+
+
 class AssignmentProposal(BaseModel):
     """Ответ AssignmentAgent: сообщение преподавателю, операции над черновиком, вопросы, противоречия."""
 
@@ -69,4 +88,43 @@ class AssignmentProposal(BaseModel):
     skipped_rules: list[SkippedRuleOut] = Field(
         default_factory=list,
         description="Правила дисциплины из memory_rules_to_cover, которые к этому заданию не применимы, с причиной",
+    )
+    skipped_preferences: list[SkippedPreferenceOut] = Field(
+        default_factory=list,
+        description="Предпочтения из teacher_preferences, которые в этом задании не применены, с причиной",
+    )
+    preference_feedback: list[PreferenceFeedbackOut] = Field(
+        default_factory=list,
+        description="Только если преподаватель в этом сообщении отказался от предпочтения профиля или уточнил отказ",
+    )
+
+
+class PreferenceFitOut(BaseModel):
+    ref: str = Field(description="ref предпочтения из teacher_preferences")
+    applies: bool = Field(description="Подходит ли предпочтение к этому заданию")
+    operation: str | None = Field(
+        default=None, description="Операция этого задания из методички, черновика или сообщения, к которой оно подходит"
+    )
+    check_means: str | None = Field(
+        default=None,
+        description="Чем в этом задании можно выполнить проверку (запрос, экран, список); null, если способа нет",
+    )
+    requires_state_change: bool = Field(
+        default=False, description="Предпочтение имеет смысл только для операций, которые изменяют данные"
+    )
+    operation_changes_state: bool = Field(
+        default=False,
+        description="Создаёт, изменяет или удаляет ли данные операция из operation (запись, регистрация, бронь — да)",
+    )
+    reason: str = ""
+
+
+class PreferenceSelectionOut(BaseModel):
+    """Какие предпочтения профиля уместны в этом задании."""
+
+    changes_state: bool = Field(
+        description="Есть ли в задании операции, которые создают, изменяют или удаляют данные (не только чтение)"
+    )
+    items: list[PreferenceFitOut] = Field(
+        default_factory=list, description="Оценка каждого предпочтения из teacher_preferences, по элементу на ref"
     )

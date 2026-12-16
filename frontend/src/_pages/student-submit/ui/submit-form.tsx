@@ -10,7 +10,8 @@ import { toast } from "sonner";
 
 import { apiPost, queryKeys, type ApiSchema } from "@/shared/api";
 import { routes } from "@/shared/config";
-import { applyApiErrors } from "@/shared/lib/form";
+import { applyApiErrors, useSubmitLock } from "@/shared/lib/form";
+import { createIdempotencyKeys, IDEMPOTENCY_HEADER } from "@/shared/lib/idempotency";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/shared/ui/field";
@@ -60,13 +61,20 @@ export function SubmitForm({ assignment, previousRepoUrl }: { assignment: Assign
   });
   const { errors } = form.formState;
 
+  // повтор той же сдачи (двойное нажатие, обрыв связи) — тот же ключ: backend не создаст вторую попытку
+  const [idempotency] = useState(createIdempotencyKeys);
+  const lock = useSubmitLock();
   const submit = useMutation({
-    mutationFn: (values: SubmitFormValues) =>
-      apiPost("/api/student/assignments/{assignment_id}/submissions", {
+    mutationFn: (values: SubmitFormValues) => {
+      const body = toSubmissionBody(format, values);
+      return apiPost("/api/student/assignments/{assignment_id}/submissions", {
         path: { assignment_id: assignment.id },
-        body: toSubmissionBody(format, values),
-      }),
+        body,
+        headers: { [IDEMPOTENCY_HEADER]: idempotency.keyFor(body) },
+      });
+    },
     onSuccess: (submission) => {
+      idempotency.reset();
       queryClient.setQueryData(queryKeys.student.submission(assignment.id), submission);
       // сразу показываем С5, не дожидаясь перечитывания работы
       queryClient.setQueryData<Assignment>(queryKeys.student.assignment(assignment.id), (old) =>
@@ -94,7 +102,7 @@ export function SubmitForm({ assignment, previousRepoUrl }: { assignment: Assign
       }),
   });
 
-  const onSubmit = form.handleSubmit((values) => submit.mutate(values));
+  const onSubmit = lock(form.handleSubmit((values) => submit.mutateAsync(values).catch(() => undefined)));
   const serverError = errors.root?.server?.message;
   const blocked = !assignment.can_submit;
   const [uploading, setUploading] = useState(false);

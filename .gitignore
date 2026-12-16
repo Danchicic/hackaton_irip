@@ -307,3 +307,6 @@ blob-report/
 ### SkillProof: e2e run artefacts (synthetic accounts and evidence of a local run)
 e2e/.runs/
 e2e/.evidence/
+
+# Organiser stand: build logs and local state of ./start.sh
+.skillproof/

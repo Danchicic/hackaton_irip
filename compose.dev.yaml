@@ -1,0 +1,22 @@
+# Developer override: service ports on 127.0.0.1 only (backend API tests, psql, agents integration, debugging).
+#   docker compose -f docker-compose.yml -f compose.dev.yaml up -d
+# The organiser stand (./start.sh) does not use this file: only Nginx is published there.
+services:
+  postgres:
+    ports: ["127.0.0.1:55432:5432"]
+  redis:
+    ports: ["127.0.0.1:56379:6379"]
+  minio:
+    ports: ["127.0.0.1:59000:9000", "127.0.0.1:59001:9001"]
+  api:
+    ports: ["127.0.0.1:8000:8000"]
+  agents-postgres:
+    ports: ["127.0.0.1:55433:5432"]
+  qdrant:
+    ports: ["127.0.0.1:56333:6333"]
+  agents:
+    ports: ["127.0.0.1:8100:8100"]
+  detector-code:
+    ports: ["127.0.0.1:8201:8200"]
+  detector-text:
+    ports: ["127.0.0.1:8202:8200"]

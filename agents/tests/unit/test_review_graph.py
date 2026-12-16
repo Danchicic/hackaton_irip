@@ -9,9 +9,10 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
 
 from skillproof_agents.application.graphs.review.graph import ReviewDeps, build_review_graph
+from skillproof_agents.application.reviews.question_binding import bind_to_code
 from skillproof_agents.infrastructure.llm.fake.common import evidence_for, extract_context, observations
 from skillproof_agents.infrastructure.llm.fake.model import FakeChatModel
-from skillproof_agents.infrastructure.sandbox.fake import FAKE_HASH, FakeSandboxClient
+from skillproof_agents.infrastructure.sandbox.fake import FAKE_HASH, FakeSandboxClient, SyntheticApp
 from tests.fakes.documents import fixture_ref
 from tests.fakes.graphs import base_deps, config
 
@@ -123,6 +124,89 @@ async def test_approved_scenario_runs_with_its_own_result_for_teacher_only() -> 
     assert len(teacher["requirements"]) == len(REQUIREMENTS)
 
 
+SCENARIO_409 = {
+    "id": "sc1",
+    "title": "Повторная регистрация возвращает 409",
+    "conditions": "Приложение запущено",
+    "steps": ["POST /register с новым email", "POST /register с тем же email"],
+    "expected": "Второй запрос возвращает статус 409",
+}
+
+
+async def test_control_submission_accepting_duplicates_fails_the_approved_scenario() -> None:
+    """Story 4: the same approved scenario gives a different result on the control submission (repeat → 201)."""
+    request = {**github_request(), "scenarios": [SCENARIO_409]}
+    control = FakeSandboxClient(app=SyntheticApp(leak_hash=False, allow_duplicates=True))
+    state, deps = await run_review(request, control)
+    [scenario] = state["result"]["teacher"]["scenarios"]
+    assert scenario["status"] == "failed"
+    issued = {str(e.id): e for e in deps.journal.evidence}  # type: ignore[attr-defined]
+    cited = [issued[eid].ref for eid in scenario["evidence_ids"]]
+    assert "POST /register → 201" in cited and "POST /register → 409" not in cited
+
+
+async def test_scenario_without_a_run_is_not_checked_never_passed() -> None:
+    request = {**github_request(), "scenarios": [SCENARIO_409]}
+    state, _ = await run_review(request, FakeSandboxClient(unavailable="503 sandbox.not_ready"))
+    [scenario] = state["result"]["teacher"]["scenarios"]
+    assert scenario["status"] == "not_checked" and scenario["evidence_ids"] == []
+
+
+async def test_individual_questions_point_at_the_code_of_this_work() -> None:
+    state, deps = await run_review(github_request(), FakeSandboxClient())
+    questions = state["result"]["teacher"]["individual_questions"]
+    files = {e.ref.split(":")[0] for e in deps.journal.evidence if e.kind.value == "file"}  # type: ignore[attr-defined]
+    bound = [q for q in questions if q["requirement_id"] == "r4"]
+    assert bound and all(any(path in q["basis"] for path in files) for q in bound)
+
+
+def test_question_basis_gets_the_file_of_its_requirement_from_tool_evidence() -> None:
+    requirements = [
+        {
+            "id": "r4",
+            "evidence": [
+                {"kind": "http", "ref": "POST /register → 201"},
+                {"kind": "file", "ref": "app/server.py:60-73"},
+            ],
+        },
+        {"id": "r1", "evidence": [{"kind": "http", "ref": "POST /register → 201"}]},
+    ]
+    questions = [
+        {
+            "text": "Почему ответ содержит хеш?",
+            "basis": "Ответ регистрации отдаёт password_hash",
+            "requirement_id": "r4",
+        },
+        {"text": "Где формируется ответ?", "basis": "См. app/server.py:72", "requirement_id": "r4"},
+        {"text": "Как устроен 201?", "basis": "Регистрация", "requirement_id": "r1"},
+    ]
+    bound = bind_to_code(questions, requirements)
+    assert bound[0]["basis"] == "Ответ регистрации отдаёт password_hash. Код: app/server.py:60-73"
+    assert bound[1]["basis"] == "См. app/server.py:72"
+    # r1 has no file of its own: its check hit the same request as r4, so the question points at r4's code.
+    assert bound[2]["basis"] == "Регистрация. Код: app/server.py:60-73"
+
+    lone = [{"id": "r9", "evidence": [{"kind": "http", "ref": "GET /users → 401"}]}, *requirements]
+    question = {"text": "Как проверяется токен?", "basis": "GET /users", "requirement_id": "r9"}
+    assert bind_to_code([question], lone)[0]["basis"] == "GET /users. Код работы: app/server.py:60-73"
+    assert bind_to_code([question], lone[:1])[0]["basis"] == "GET /users"  # no file read at all: nothing to cite
+
+
+def test_scenario_result_without_surviving_evidence_is_not_a_success() -> None:
+    from skillproof_agents.application.graphs.review.graph import _scenario_results
+
+    state: Any = {
+        "request": {"submission_format": "github", "scenarios": [SCENARIO_409, {**SCENARIO_409, "id": "sc2"}]},
+        "scenario_results": [
+            {"scenario_id": "sc1", "title": "t", "status": "passed", "explanation": "ok", "evidence_ids": ["gone"]},
+        ],
+    }
+    first, missing = _scenario_results(state, valid_evidence={"kept"})
+    assert first["status"] == "not_checked"
+    assert first["evidence_ids"] == []
+    assert missing["status"] == "not_checked"
+
+
 async def test_no_scenarios_still_reaches_finalize() -> None:
     state, _ = await run_review(github_request(), FakeSandboxClient())
     assert state["result"]["teacher"]["scenarios"] == []
@@ -192,3 +276,43 @@ async def test_leak_caught_by_cross_check_still_points_to_the_code(branch_status
     assert r4["status"] == "failed"
     cited = {e["kind"] for e in teacher["evidence"] if e["id"] in r4["evidence_ids"]}
     assert cited == {"http", "file"}  # remark -> criterion -> file and lines
+
+
+def test_scenario_emails_become_fresh_for_the_run_and_stay_consistent() -> None:
+    from skillproof_agents.application.graphs.review.graph import with_fresh_emails
+
+    scenario = {
+        "id": "sc1",
+        "title": "Повторная регистрация",
+        "conditions": "Работа запущена.",
+        "steps": [
+            "Отправить POST /register с email e2e-1@example.test и паролем Secret-pass-1.",
+            "Повторно отправить POST /register с тем же email E2E-1@example.test.",
+            "Зарегистрировать второго пользователя other@example.test.",
+        ],
+        "expected": "201 для e2e-1@example.test, затем 409.",
+    }
+    fresh = with_fresh_emails(scenario, "abcd1234")
+    assert fresh["steps"][0].count("user-abcd1234-s1@example.test") == 1
+    assert "user-abcd1234-s1@example.test" in fresh["steps"][1]
+    assert "user-abcd1234-s2@example.test" in fresh["steps"][2]
+    assert "user-abcd1234-s1@example.test" in fresh["expected"]
+    assert "e2e-1@example.test" not in str(fresh).lower()
+    assert fresh["title"] == scenario["title"]
+    assert fresh["id"] == "sc1"
+
+
+def test_fallback_remark_names_the_requirement_without_code_or_reference_answer() -> None:
+    from skillproof_agents.application.graphs.review.graph import fallback_remark
+    from skillproof_agents.application.reviews.result import feedback_violations
+
+    text = "Ни один ответ API не содержит пароль пользователя или его хеш."
+    item = fallback_remark("r1", text, ["Ответ регистрации возвращает поле с хешем пароля"])
+    assert item["requirement_id"] == "r1"
+    assert "Ни один ответ API не содержит пароль пользователя или его хеш" in item["text"]
+    assert feedback_violations([item], {"r1"}, []) == []
+
+    # The requirement wording itself repeats a reference answer: the remark stays generic.
+    leaky = fallback_remark("r1", text, [f"Эталон: {text}"])
+    assert text not in leaky["text"]
+    assert feedback_violations([leaky], {"r1"}, [f"Эталон: {text}"]) == []

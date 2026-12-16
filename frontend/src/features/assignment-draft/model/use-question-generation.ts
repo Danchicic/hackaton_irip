@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { apiPost, getErrorMessage, queryKeys } from "@/shared/api";
+import { createUuid } from "@/shared/lib/uuid";
 import { channels, useChannel, type WsEvent } from "@/shared/ws";
 
 import { draftChatQuery, type QuestionKind } from "../api/draft-api";
@@ -70,7 +71,7 @@ export function useQuestionGeneration(assignmentId: string, knownChatId: string 
     pendingKind: pending?.kind ?? null,
     generate: (kind: QuestionKind) => {
       if (!chatId || pending) return;
-      start.mutate({ kind, clientMessageId: crypto.randomUUID() });
+      start.mutate({ kind, clientMessageId: createUuid() });
     },
   };
 }

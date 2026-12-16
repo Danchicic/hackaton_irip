@@ -7,26 +7,27 @@ Assignments, submissions and rules are NOT created here: the stories create them
 """
 
 import argparse
+import os
+import secrets
 import json
 import subprocess
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PASSWORD = "e2e-Pass-2026"
-STUDENTS = ["s2", "s4a", "s4b", "s5", "s3a", "s3b", "s3c"]
+STUDENTS = ["s2", "s2f", "s4a", "s4b", "s4c", "s4d", "s5", "s3a", "s3b", "s3c"]
 
 
-def build(run: str) -> dict:
+def build(run: str, password: str) -> dict:
     group = f"E2E-{run}"
     d_main = f"E2E Разработка API {run}"
     d_other = f"E2E Контрольная дисциплина {run}"
     teacher, teacher2 = f"e2e_t1_{run}", f"e2e_t2_{run}"
     users = [
         {"login": teacher, "role": "teacher", "full_name": f"Тестовый Преподаватель Первый {run}",
-         "short_name": "Преподаватель 1", "password": PASSWORD},
+         "short_name": "Преподаватель 1", "password": password},
         {"login": teacher2, "role": "teacher", "full_name": f"Тестовый Преподаватель Второй {run}",
-         "short_name": "Преподаватель 2", "password": PASSWORD},
+         "short_name": "Преподаватель 2", "password": password},
     ]
     students = {}
     for key in STUDENTS:
@@ -34,7 +35,7 @@ def build(run: str) -> dict:
         students[key] = login
         users.append({"login": login, "role": "student", "group": group,
                       "full_name": f"Студент {key.upper()} {run}", "short_name": f"Студент {key.upper()}",
-                      "password": PASSWORD})
+                      "password": password})
     seed = {
         "institutes": [{"code": "E2E", "name": "Институт синтетических данных",
                         "courses": [{"number": 2, "groups": [group]}]}],
@@ -49,7 +50,7 @@ def build(run: str) -> dict:
             {"teacher": teacher2, "discipline": d_main, "groups": [group]},
         ],
     }
-    meta = {"run": run, "password": PASSWORD, "group": group, "discipline_main": d_main,
+    meta = {"run": run, "password": password, "group": group, "discipline_main": d_main,
             "discipline_other": d_other, "teacher": teacher, "teacher2": teacher2, "students": students}
     return seed, meta
 
@@ -59,7 +60,10 @@ def main() -> None:
     parser.add_argument("--run", default=time.strftime("%m%d%H%M"))
     parser.add_argument("--api-container", default="skillproof-api-1")
     args = parser.parse_args()
-    seed, meta = build(args.run)
+    # A fresh password per run (never the one from examples): taken from E2E_PASSWORD, which global-setup
+    # generates once for all runs of one Playwright invocation; it is stored only in the gitignored run file.
+    password = os.environ.get("E2E_PASSWORD") or secrets.token_urlsafe(12)
+    seed, meta = build(args.run, password)
     runs = ROOT / "e2e" / ".runs"
     runs.mkdir(exist_ok=True)
     yaml_path = runs / f"{args.run}.seed.yaml"
@@ -69,7 +73,7 @@ def main() -> None:
     subprocess.run(["docker", "exec", args.api_container, "skillproof", "import", "--file", "/tmp/e2e-seed.yaml",
                     "--skip-memory"], check=True)
     (runs / f"{args.run}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(json.dumps(meta, ensure_ascii=False, indent=1))
+    print(json.dumps({k: v for k, v in meta.items() if k != "password"}, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

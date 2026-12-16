@@ -19,7 +19,7 @@ from skillproof_agents.application.tools.base import (
     require_sandbox,
     safe_relative_path,
 )
-from skillproof_agents.application.tools.masking import mask_body, mask_text, truncate
+from skillproof_agents.application.tools.masking import fingerprint_emails, mask_body, mask_text, truncate
 from skillproof_agents.domain.tools import EvidenceKind, ToolEffect
 
 HttpMethod = Literal["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]
@@ -71,7 +71,7 @@ async def app_http_request(ctx: ToolContext, args: AppHttpRequestArgs) -> ToolRe
             f"Приложение не ответило на {args.method} {args.path}: нет HTTP-ответа (сервис не запущен или "
             "слушает другой порт). Это сбой запуска, а не нарушение требования"
         )
-    body, masked_keys = mask_body(response.body)
+    body, masked_keys = mask_body(fingerprint_emails(response.body))
     headers = {
         k.lower(): mask_text(v)
         for k, v in response.headers.items()
@@ -82,6 +82,11 @@ async def app_http_request(ctx: ToolContext, args: AppHttpRequestArgs) -> ToolRe
         # Masking is done by SkillProof, not by the app: without saying so explicitly the model reads
         # "hidden" as "the app does not expose it" and misses leaks (eval test_review_finds_hash_leak).
         excerpt += f"\n{SECRET_FIELDS_NOTE}: {', '.join(masked_keys)}]"
+    sent = request_excerpt(args)
+    if sent:
+        # The request body is part of the fact: two answers prove "same e-mail → 201, then 409" only together
+        # with what was sent. E-mails become fingerprints, passwords and other secrets are masked.
+        excerpt = f"запрос: {sent}\nответ: {excerpt}"
     return ToolResultData(
         result={
             "method": args.method,
@@ -95,6 +100,17 @@ async def app_http_request(ctx: ToolContext, args: AppHttpRequestArgs) -> ToolRe
         },
         evidence=[EvidenceDraft(EvidenceKind.HTTP, f"{args.method} {args.path} → {response.status}", excerpt)],
     )
+
+
+def request_excerpt(args: AppHttpRequestArgs) -> str:
+    if args.json_body is not None:
+        raw = json.dumps(args.json_body, ensure_ascii=False)
+    elif args.body:
+        raw = args.body
+    else:
+        return ""
+    masked, _ = mask_body(fingerprint_emails(raw))
+    return truncate(masked, 300)
 
 
 SECRET_FIELDS_NOTE = (
@@ -311,6 +327,44 @@ class AppRestartArgs(ToolArgs):
     pass
 
 
+class AppDeployArgs(ToolArgs):
+    pass
+
+
+async def app_deploy(ctx: ToolContext, _args: AppDeployArgs) -> ToolResultData:
+    """Launch the selected attempt's version from its stored snapshot in the attempt's own sandbox.
+
+    The gateway takes the attempt and the version from the chat token, never from the model: the agent cannot
+    launch another student's work or another version.
+    """
+    sandbox = require_sandbox(ctx)
+    result = await sandbox.deploy()
+    deployed = result.status == "deployed"
+    if deployed:
+        # A fresh copy of the student's version: earlier edits by the agent are gone.
+        ctx.workspace_changes.paths.clear()
+    outcome = f"сервисы запущены: {', '.join(result.services) or 'нет'}" if deployed else "запуск не удался"
+    log_tail = mask_text(result.log_tail)
+    return ToolResultData(
+        result={
+            "status": result.status,
+            "attempt_number": result.attempt_number,
+            "version": result.version,
+            "services": result.services,
+            "duration_ms": result.duration_ms,
+            "reason": result.reason,
+            "log_tail": truncate("\n".join(log_tail.splitlines()[-30:]), ctx.settings.output_limit),
+        },
+        evidence=[
+            EvidenceDraft(
+                EvidenceKind.LOG,
+                f"запуск попытки {result.attempt_number} ({result.version[:30]}…) → {outcome}",
+                truncate("\n".join(log_tail.splitlines()[-12:]), 800),
+            )
+        ],
+    )
+
+
 async def app_restart(ctx: ToolContext, _args: AppRestartArgs) -> ToolResultData:
     sandbox = require_sandbox(ctx)
     result = await sandbox.exec(
@@ -359,3 +413,16 @@ APP_TOOLS = [
         effect=lambda _args: ToolEffect.WRITE,
     ),
 ]
+
+
+DEPLOY_TOOL = ToolSpec(
+    name="app_deploy",
+    description=(
+        "Запустить выбранную работу на сервере: развернуть сданную версию этой попытки с нуля в её песочнице "
+        "(распаковка снимка, сборка, docker compose up). Нужен, когда среда остановлена или преподаватель "
+        "просит запустить работу. Другие инструменты ВМ работают только в запущенной среде."
+    ),
+    args_model=AppDeployArgs,
+    handler=app_deploy,
+    effect=lambda _args: ToolEffect.WRITE,
+)

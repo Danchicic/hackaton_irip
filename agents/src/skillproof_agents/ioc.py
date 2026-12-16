@@ -170,12 +170,14 @@ class ApplicationProvider(Provider):
         sandboxes: SandboxClientFactory,
         bus: RunEventBus,
         clock: Clock,
+        profile_lock: ProfileLock,
     ) -> GraphRuntime:
         return GraphRuntime(
             uow_factory=uow,
             models=models,
             checkpointer=checkpointer,
             store=store,
+            profile_lock=profile_lock,
             journal=journal,
             documents=documents,
             memory=memory,

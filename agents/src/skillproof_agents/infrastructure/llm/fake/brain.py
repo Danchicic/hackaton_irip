@@ -71,6 +71,8 @@ class FakeBrain:
                 return review.student_feedback(ctx)
             case "ObservationsOut":
                 return profile.observations(ctx)
+            case "PreferenceSelectionOut":
+                return assignment.select_preferences(ctx)
         raise ValueError(f"fake model has no structured output for {schema}")
 
 

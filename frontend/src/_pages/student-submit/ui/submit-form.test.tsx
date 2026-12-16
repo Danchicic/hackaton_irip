@@ -1,3 +1,4 @@
+import { AxiosError } from "axios";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -107,6 +108,50 @@ describe("SubmitForm · GitHub (С4)", () => {
       url: `/student/assignments/${ASSIGNMENT_ID}/submissions`,
       data: { repo_url: "https://github.com/d-alekseev/notes-api", comment: "Сделал миграции" },
     });
+  });
+
+  it("sends one request on a fast double click", async () => {
+    let release: (value: ReturnType<typeof reply>) => void = () => undefined;
+    server = mockHttp(() => new Promise((resolve) => (release = resolve)));
+    const user = userEvent.setup();
+    renderWithClient(<SubmitForm assignment={assignment("github")} />);
+
+    await user.type(screen.getByLabelText("Ссылка на репозиторий GitHub"), "https://github.com/d-alekseev/notes-api");
+    const button = screen.getByRole("button", { name: "Отправить на проверку" });
+    // two clicks in one task: React has no chance to re-render a disabled button in between
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    await waitFor(() => expect(button).toBeDisabled());
+    await act(async () => release(reply(201, submission)));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(server.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("repeats the same operation after a lost response instead of creating a new attempt", async () => {
+    let lost = true;
+    server = mockHttp(() => {
+      if (lost) {
+        lost = false;
+        // the server got the request, the answer never reached the browser
+        throw new AxiosError("Network Error", AxiosError.ERR_NETWORK);
+      }
+      return reply(201, submission);
+    });
+    const user = userEvent.setup();
+    renderWithClient(<SubmitForm assignment={assignment("github")} />);
+
+    await user.type(screen.getByLabelText("Ссылка на репозиторий GitHub"), "https://github.com/d-alekseev/notes-api");
+    await user.click(screen.getByRole("button", { name: "Отправить на проверку" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Отправить на проверку" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+
+    const keys = server.calls.map((c) => c.headers.get("Idempotency-Key"));
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+    expect(keys[1]).toBe(keys[0]);
   });
 
   it("blocks submission after the deadline", () => {

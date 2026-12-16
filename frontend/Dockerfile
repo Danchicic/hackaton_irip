@@ -1,11 +1,10 @@
-# syntax=docker/dockerfile:1.7
 # Production-образ frontend SkillProof: Next.js standalone (docs/frontend/prd.md, раздел 13).
 # Сборка: docker build -t skillproof-frontend ./frontend
 
-ARG NODE_VERSION=22-alpine
+ARG NODE_VERSION=22-alpine@sha256:c6834eda01ece9cb38a4d7fac12d334f212bc6361196d8f2346a79ee2b8677bf
 
 # --- зависимости по lock-файлу -------------------------------------------------
-FROM node:${NODE_VERSION} AS deps
+FROM mirror.gcr.io/library/node:${NODE_VERSION} AS deps
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -13,7 +12,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 
 # --- сборка -------------------------------------------------------------------
-FROM node:${NODE_VERSION} AS builder
+FROM mirror.gcr.io/library/node:${NODE_VERSION} AS builder
 WORKDIR /app
 RUN corepack enable
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -22,7 +21,7 @@ COPY . .
 RUN pnpm build
 
 # --- runtime ------------------------------------------------------------------
-FROM node:${NODE_VERSION} AS runner
+FROM mirror.gcr.io/library/node:${NODE_VERSION} AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

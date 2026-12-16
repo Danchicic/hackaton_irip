@@ -130,7 +130,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Проверка прав и редирект на presigned-ссылку (TTL 5 минут) */
+        /** Проверка прав и содержимое файла (тот же origin, хранилище наружу не публикуется) */
         get: operations["downloadFile"];
         put?: never;
         post?: never;
@@ -659,6 +659,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/teacher/submissions/{submission_id}/ai-detection/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Повторить расчёт вероятности ИИ-генерации по сохранённому входу; итог — `ai_detection.updated` */
+        post: operations["rerunAiDetection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teacher/submissions/{submission_id}/ai-detection/input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Подготовленный вход детектора текущей попытки (проверка расчёта) */
+        get: operations["getAiDetectionInput"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teacher/submissions/{submission_id}/chat/messages": {
         parameters: {
             query?: never;
@@ -905,6 +939,190 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AiDetection */
+        AiDetection: {
+            /**
+             * Status
+             * @description Состояние расчёта вероятности ИИ-генерации текущей попытки: `pending`/`running` — «Проверяем»; `done` — процент; `partial` — процент по обработанному материалу и «Проверено частично»; `insufficient_data` — «Недостаточно данных»; `unsupported_language` — «Язык не поддерживается»; `not_applicable` (ZIP с компьютера), `disabled`, `not_checked` (работа сдана до появления расчёта) — «—»; `failed` — «Проверка недоступна»
+             * @enum {string}
+             */
+            status: "pending" | "running" | "done" | "partial" | "insufficient_data" | "unsupported_language" | "not_applicable" | "disabled" | "failed" | "not_checked";
+            /**
+             * Kind
+             * @description `code` — исходники GitHub (CodeGenDetect-CodeBert), `text` — отчёт (ModernBERT), `null` — формат без расчёта
+             */
+            kind: ("code" | "text") | null;
+            /**
+             * Percent
+             * @description Целое 0–100 только для `done` и `partial`: вероятность модели × 100, округление половины вверх, считается один раз на сервере. Иначе `null`. Сигнал только для преподавателя: на оценку не влияет
+             */
+            percent: number | null;
+            /**
+             * Probability
+             * @description Исходная вероятность модели 0–1 без округления
+             */
+            probability: number | null;
+            /** Model Id */
+            model_id: string | null;
+            /** Model Revision */
+            model_revision: string | null;
+            /**
+             * Algorithm Version
+             * @description Версия подготовки SkillProof и агрегации детектора
+             */
+            algorithm_version: string | null;
+            /**
+             * Input Fingerprint
+             * @description sha256 подготовленного входа модели
+             */
+            input_fingerprint: string | null;
+            /**
+             * Commit Sha
+             * @description Коммит, по снимку которого считали (GitHub)
+             */
+            commit_sha: string | null;
+            coverage: components["schemas"]["AiDetectionCoverage"] | null;
+            /**
+             * Reason
+             * @description Причина частичного охвата, отсутствия числа или сбоя — безопасный текст
+             */
+            reason: string | null;
+            /**
+             * Attempts
+             * @description Сколько раз запускался расчёт
+             */
+            attempts: number;
+            /** Checked At */
+            checked_at: string | null;
+            /**
+             * Can Rerun
+             * @description Доступен повтор расчёта по сохранённому входу
+             */
+            can_rerun: boolean;
+        };
+        /** AiDetectionCodeCoverage */
+        AiDetectionCodeCoverage: {
+            /**
+             * Files Checked
+             * @description Файлов отправлено модели
+             */
+            files_checked: number;
+            /** Languages */
+            languages: components["schemas"]["AiDetectionLanguageCount"][];
+            /**
+             * Tokens
+             * @description Содержательных токенов, учтённых моделью
+             */
+            tokens: number | null;
+            /** Windows */
+            windows: number | null;
+            /** Excluded */
+            excluded: components["schemas"]["AiDetectionExclusion"][];
+            /**
+             * Unsupported Languages
+             * @description «JavaScript (3)» — исходники, которые модель не проверяет
+             */
+            unsupported_languages: string[];
+            /**
+             * Template Applied
+             * @description Стартовый код версии задания вычтен
+             */
+            template_applied: boolean;
+        };
+        /** AiDetectionCoverage */
+        AiDetectionCoverage: {
+            code: components["schemas"]["AiDetectionCodeCoverage"] | null;
+            text: components["schemas"]["AiDetectionTextCoverage"] | null;
+        };
+        /** AiDetectionExclusion */
+        AiDetectionExclusion: {
+            /**
+             * Reason
+             * @description Почему файлы не отправлены модели
+             * @enum {string}
+             */
+            reason: "dependency" | "build_artifact" | "vcs" | "generated" | "binary" | "template" | "ambiguous_language" | "unsupported_language" | "read_limit" | "volume_limit" | "empty" | "not_source";
+            /** Count */
+            count: number;
+            /**
+             * Examples
+             * @description До 10 путей для примера
+             */
+            examples: string[];
+        };
+        /** AiDetectionInput */
+        AiDetectionInput: {
+            /**
+             * Fingerprint
+             * @description sha256 канонического JSON `payload`
+             */
+            fingerprint: string;
+            /** Algorithm Version */
+            algorithm_version: string;
+            /**
+             * Payload
+             * @description Точное тело `POST /v1/detect` детектора
+             */
+            payload: {
+                [key: string]: unknown;
+            };
+        };
+        /** AiDetectionLanguageCount */
+        AiDetectionLanguageCount: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "python" | "java" | "cpp";
+            /** Files */
+            files: number;
+        };
+        /** AiDetectionRerunAccepted */
+        AiDetectionRerunAccepted: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "done" | "partial" | "insufficient_data" | "unsupported_language" | "not_applicable" | "disabled" | "failed" | "not_checked";
+        };
+        /** AiDetectionTextCoverage */
+        AiDetectionTextCoverage: {
+            /**
+             * Extracted Chars
+             * @description Символов текста из разбора документа (без служебной пометки)
+             */
+            extracted_chars: number;
+            /**
+             * Sent Chars
+             * @description Символов отправлено модели после исключений
+             */
+            sent_chars: number;
+            /**
+             * Processed Chars
+             * @description Символов, обработанных моделью
+             */
+            processed_chars: number | null;
+            /**
+             * Processed Share
+             * @description Доля отправленного текста, обработанная моделью, 0–1
+             */
+            processed_share: number | null;
+            /**
+             * Source Truncated
+             * @description Разбор документа обрезал текст: исходный объём неизвестен
+             */
+            source_truncated: boolean;
+            /** Model Truncated */
+            model_truncated: boolean;
+            /** Truncation Reason */
+            truncation_reason: ("max_chars" | "max_windows") | null;
+            /** Excluded Methodology Chars */
+            excluded_methodology_chars: number;
+            /** Excluded Code Chars */
+            excluded_code_chars: number;
+            /** Methodology Applied */
+            methodology_applied: boolean;
+        };
         /** AssignmentBrief */
         AssignmentBrief: {
             /**
@@ -1080,9 +1298,15 @@ export interface components {
             similarity_level: components["schemas"]["SimilarityLevel"] | null;
             /**
              * Ai Generation Percent
-             * @description В первой версии всегда `null` (показывать «—»)
+             * @description Целое 0–100 только для `done` и `partial`: вероятность модели × 100, округление половины вверх, считается один раз на сервере. Иначе `null`. Сигнал только для преподавателя: на оценку не влияет
              */
             ai_generation_percent: number | null;
+            /**
+             * Ai Generation Status
+             * @description Состояние расчёта вероятности ИИ-генерации текущей попытки: `pending`/`running` — «Проверяем»; `done` — процент; `partial` — процент по обработанному материалу и «Проверено частично»; `insufficient_data` — «Недостаточно данных»; `unsupported_language` — «Язык не поддерживается»; `not_applicable` (ZIP с компьютера), `disabled`, `not_checked` (работа сдана до появления расчёта) — «—»; `failed` — «Проверка недоступна»
+             * @enum {string}
+             */
+            ai_generation_status: "pending" | "running" | "done" | "partial" | "insufficient_data" | "unsupported_language" | "not_applicable" | "disabled" | "failed" | "not_checked";
             /** Requirements Passed */
             requirements_passed: number | null;
             /** Requirements Total */
@@ -2469,6 +2693,11 @@ export interface components {
             attempts: components["schemas"]["StudentAttemptBrief"][];
             /** Can Resubmit */
             can_resubmit: boolean;
+            /**
+             * Autocheck Notice
+             * @description Технический сбой автопроверки и следующий шаг; это не замечание к работе (история 2)
+             */
+            autocheck_notice?: string | null;
         };
         /** StudentSubmissionBrief */
         StudentSubmissionBrief: {
@@ -2522,8 +2751,17 @@ export interface components {
             /** Similarity Percent */
             similarity_percent: number | null;
             similarity_level: components["schemas"]["SimilarityLevel"] | null;
-            /** Ai Generation Percent */
+            /**
+             * Ai Generation Percent
+             * @description Целое 0–100 только для `done` и `partial`: вероятность модели × 100, округление половины вверх, считается один раз на сервере. Иначе `null`. Сигнал только для преподавателя: на оценку не влияет
+             */
             ai_generation_percent: number | null;
+            /**
+             * Ai Generation Status
+             * @description Состояние расчёта вероятности ИИ-генерации текущей попытки: `pending`/`running` — «Проверяем»; `done` — процент; `partial` — процент по обработанному материалу и «Проверено частично»; `insufficient_data` — «Недостаточно данных»; `unsupported_language` — «Язык не поддерживается»; `not_applicable` (ZIP с компьютера), `disabled`, `not_checked` (работа сдана до появления расчёта) — «—»; `failed` — «Проверка недоступна»
+             * @enum {string}
+             */
+            ai_generation_status: "pending" | "running" | "done" | "partial" | "insufficient_data" | "unsupported_language" | "not_applicable" | "disabled" | "failed" | "not_checked";
             /** Requirements Passed */
             requirements_passed: number | null;
             /** Requirements Total */
@@ -2652,6 +2890,8 @@ export interface components {
             /** Chat Id */
             chat_id: string | null;
             grade: components["schemas"]["GradeInfo"] | null;
+            /** @description Вероятность ИИ-генерации: источник, модель, охват, причина (только преподавателю) */
+            ai_detection: components["schemas"]["AiDetection"];
             /**
              * Scenarios
              * @description Утверждённые сценарии проверок, выполненные в последней проверке (только преподавателю)
@@ -3227,12 +3467,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirect to the presigned URL */
-            307: {
+            /** @description File content */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/octet-stream": unknown;
+                };
             };
             /** @description Bad request */
             400: {
@@ -6320,6 +6562,158 @@ export interface operations {
             };
         };
     };
+    rerunAiDetection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDetectionRerunAccepted"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getAiDetectionInput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDetectionInput"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getSubmissionChat: {
         parameters: {
             query?: never;
@@ -7400,7 +7794,10 @@ export interface operations {
     submitWork: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Ключ операции «сдать» (UUID клиента). Повтор с тем же ключом — после двойного нажатия или обрыва связи — не создаёт новую попытку, а возвращает созданную (`Idempotent-Replayed: true`). Осознанная пересдача — новый ключ */
+                "idempotency-key"?: string | null;
+            };
             path: {
                 assignment_id: string;
             };

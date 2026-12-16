@@ -3,6 +3,7 @@ import uuid
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import APIRouter, status
 
+from skillproof.application.detection.service import AiDetectionService
 from skillproof.application.interfaces.queries import TeacherSubmissionQueries
 from skillproof.application.memory.profile import ProfileService
 from skillproof.application.memory.service import MemoryService
@@ -12,6 +13,8 @@ from skillproof.application.reviews.teacher_review import TeacherReviewService
 from skillproof.presentation.api.deps import Teacher
 from skillproof.presentation.api.schemas.common import ERROR_RESPONSES
 from skillproof.presentation.api.schemas.teacher import (
+    AiDetectionInput,
+    AiDetectionRerunAccepted,
     AttemptHistory,
     ChatAccepted,
     ChatHistory,
@@ -172,6 +175,29 @@ async def set_grade(submission_id: uuid.UUID, body: GradeUpdate, teacher: Teache
 async def rerun_review(submission_id: uuid.UUID, teacher: Teacher, review: Review) -> ReviewRerunAccepted:
     run = await review.rerun_review(teacher.user_id, submission_id)
     return ReviewRerunAccepted(review_run_id=run.id, status=run.status)
+
+
+@router.post(
+    "/submissions/{submission_id}/ai-detection/rerun",
+    operation_id="rerunAiDetection",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Повторить расчёт вероятности ИИ-генерации по сохранённому входу; итог — `ai_detection.updated`",
+)
+async def rerun_ai_detection(
+    submission_id: uuid.UUID, teacher: Teacher, detection: FromDishka[AiDetectionService]
+) -> AiDetectionRerunAccepted:
+    return AiDetectionRerunAccepted(status=await detection.rerun(teacher.user_id, submission_id))
+
+
+@router.get(
+    "/submissions/{submission_id}/ai-detection/input",
+    operation_id="getAiDetectionInput",
+    summary="Подготовленный вход детектора текущей попытки (проверка расчёта)",
+)
+async def get_ai_detection_input(
+    submission_id: uuid.UUID, teacher: Teacher, detection: FromDishka[AiDetectionService]
+) -> AiDetectionInput:
+    return AiDetectionInput.model_validate(await detection.prepared_input(teacher.user_id, submission_id))
 
 
 @router.get(

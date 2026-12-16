@@ -4,12 +4,16 @@ One confirmation = one published assignment. A preference influences generation 
 assignments confirm it; the count, scope limits and state transitions are decided here, never by the model.
 """
 
+import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
 ACTIVATION_THRESHOLD = 2
+REVOKED_REASON = "Преподаватель попросил больше не предлагать"
+# Contradictory replies in a chat: the preference is not applied until the teacher says where the refusal applies.
+DISPUTED_REASON = "Ожидает уточнения: только в одной работе или больше не предлагать"
 
 
 class PreferenceKind(StrEnum):
@@ -39,6 +43,9 @@ class Confirmation:
     version_number: int
     message_ids: list[str] = field(default_factory=list)
     requirement_ids: list[str] = field(default_factory=list)
+    # Digests of the supporting points (normalised text and check): a new version copies points with new ids,
+    # the digest tells that the same point is still published. Hashes only, no text of the old assignment.
+    requirement_digests: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -48,6 +55,7 @@ class Confirmation:
             "version_number": self.version_number,
             "message_ids": list(self.message_ids),
             "requirement_ids": list(self.requirement_ids),
+            "requirement_digests": list(self.requirement_digests),
         }
 
     @classmethod
@@ -59,6 +67,7 @@ class Confirmation:
             version_number=int(data.get("version_number", 0)),
             message_ids=[str(m) for m in data.get("message_ids", [])],
             requirement_ids=[str(r) for r in data.get("requirement_ids", [])],
+            requirement_digests=[str(d) for d in data.get("requirement_digests", [])],
         )
 
 
@@ -79,6 +88,9 @@ class Preference:
     confirmations: list[Confirmation] = field(default_factory=list)
     edited_by_teacher: bool = False
     state_reason: str | None = None
+    # Makes sense only for operations that create, change or delete data (e.g. "state is kept after a refusal"):
+    # never offered for an assignment that only reads data.
+    requires_state_change: bool = False
 
     @property
     def independent_assignments(self) -> int:
@@ -110,6 +122,18 @@ class Preference:
         self.confirmations = kept
         return changed
 
+    @property
+    def is_disputed(self) -> bool:
+        return self.state is PreferenceState.SUSPENDED and self.state_reason == DISPUTED_REASON
+
+    def resume(self) -> bool:
+        """A disputed preference is back once the teacher limited the refusal to one assignment."""
+        if not self.is_disputed:
+            return False
+        self.state, self.state_reason = PreferenceState.OBSERVED, None
+        self.recompute_state()
+        return True
+
     def recompute_state(self) -> bool:
         """observed <-> active by the number of independent assignments. Teacher decisions are kept."""
         if self.state in (PreferenceState.DELETED, PreferenceState.SUSPENDED):
@@ -137,6 +161,7 @@ class Preference:
             "version": self.version,
             "confirmations": [c.to_dict() for c in self.confirmations],
             "edited_by_teacher": self.edited_by_teacher,
+            "requires_state_change": self.requires_state_change,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }
@@ -157,9 +182,23 @@ class Preference:
             version=int(data.get("version", 1)),
             confirmations=[Confirmation.from_dict(c) for c in data.get("confirmations", [])],
             edited_by_teacher=bool(data.get("edited_by_teacher")),
+            requires_state_change=bool(data.get("requires_state_change")),
             created_at=datetime.fromisoformat(data["created_at"]),
             updated_at=datetime.fromisoformat(data["updated_at"]),
         )
+
+
+def normalize_text(text: str | None) -> str:
+    return " ".join((text or "").lower().replace("ё", "е").split()).rstrip(".")
+
+
+def requirement_digests(text: str | None, check_hint: str | None) -> list[str]:
+    """Digests of a published point's wording and check: either surviving into a new version keeps the point."""
+    return [
+        hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()[:24]
+        for kind, value in (("text", normalize_text(text)), ("check", normalize_text(check_hint)))
+        if value
+    ]
 
 
 def preference_ref(preference: Preference) -> str:

@@ -11,6 +11,7 @@ from urllib.parse import urlsplit, urlunsplit
 import structlog
 
 from skillproof.application.interfaces.clock import Clock
+from skillproof.application.interfaces.events import EventPublisher, chat_channel
 from skillproof.application.interfaces.sandbox import (
     ExecResult,
     Sandbox,
@@ -22,6 +23,8 @@ from skillproof.application.interfaces.sandbox import (
 from skillproof.application.interfaces.security import TokenService
 from skillproof.application.interfaces.uow import UnitOfWork
 from skillproof.application.pipeline.compose import parse_compose_ps, published_ports
+from skillproof.application.pipeline.runner import DeployFailedError, DeployReport, PipelineService
+from skillproof.application.submissions.common import notify_submission
 from skillproof.config import Settings
 from skillproof.domain.common.errors import (
     AuthenticationError,
@@ -80,13 +83,82 @@ async def _path_kind(box: Sandbox, path: str) -> str | None:
 
 class SandboxGatewayService:
     def __init__(
-        self, uow: UnitOfWork, provider: SandboxProvider, tokens: TokenService, clock: Clock, settings: Settings
+        self,
+        uow: UnitOfWork,
+        provider: SandboxProvider,
+        tokens: TokenService,
+        clock: Clock,
+        settings: Settings,
+        pipeline: PipelineService,
+        events: EventPublisher,
     ) -> None:
         self._uow = uow
         self._provider = provider
         self._tokens = tokens
         self._clock = clock
         self._settings = settings
+        self._pipeline = pipeline
+        self._events = events
+
+    async def deploy(self, token: str | None, sandbox_id: uuid.UUID, agent_run_id: str | None) -> DeployReport:
+        """Launch the selected attempt's checked version in its sandbox (agent tool ``app_deploy``).
+
+        Unlike the other operations it works on a stopped or failed sandbox: that is what it is for. The token
+        decides everything: the sandbox and the attempt come from its claims, never from the request body, so
+        the agent can launch only the environment of the attempt the chat is bound to.
+        """
+        if not token:
+            raise AuthenticationError("sandbox.token.missing", "Нужен токен песочницы")
+        claims = self._tokens.decode_sandbox_token(token)
+        if claims.sandbox_id != sandbox_id:
+            raise AuthenticationError("sandbox.token.wrong_sandbox", "Токен выдан на другую песочницу")
+        sandbox = await self._uow.sandboxes.get(sandbox_id)
+        attempt = await self._uow.attempts.get(claims.attempt_id)
+        if sandbox is None or attempt is None or sandbox.attempt_id != attempt.id:
+            raise GoneError("sandbox.gone", "Песочница удалена")
+        chat = await self._uow.agent_chats.get_for_attempt(attempt.id)
+        submission = await self._uow.submissions.get(attempt.submission_id)
+
+        async def on_status(status: str) -> None:
+            if chat is not None:
+                await self._events.publish(chat_channel(chat.id), "sandbox.status", {"status": status})
+            if submission is not None:
+                await notify_submission(
+                    self._events, submission, "sandbox.status", {"status": status}, teacher_only=True, row_changed=False
+                )
+
+        try:
+            report = await self._pipeline.deploy_in_place(sandbox, attempt, on_status)
+        except DeployFailedError as exc:
+            logger.info(
+                "sandbox_gateway_deploy",
+                sandbox_id=str(sandbox_id),
+                attempt_id=str(attempt.id),
+                agent_run_id=agent_run_id,
+                status="failed",
+            )
+            # A failed build or launch is a result for the agent (with the log), not a gateway error.
+            return DeployReport(
+                sandbox_id=sandbox_id,
+                attempt_id=attempt.id,
+                attempt_number=attempt.number,
+                version=await self._pipeline.version_label(attempt),
+                services=[],
+                log_tail=exc.log_tail,
+                duration_ms=exc.duration_ms,
+                status="failed",
+                reason=exc.reason,
+            )
+        logger.info(
+            "sandbox_gateway_deploy",
+            sandbox_id=str(sandbox_id),
+            attempt_id=str(attempt.id),
+            agent_run_id=agent_run_id,
+            status="deployed",
+            version=report.version,
+            duration_ms=report.duration_ms,
+        )
+        return report
 
     async def authorize(self, token: str | None, sandbox_id: uuid.UUID) -> tuple[SandboxRecord, SandboxRef]:
         if not token:

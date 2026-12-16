@@ -610,7 +610,7 @@
         "tags": [
           "files"
         ],
-        "summary": "Проверка прав и редирект на presigned-ссылку (TTL 5 минут)",
+        "summary": "Проверка прав и содержимое файла (тот же origin, хранилище наружу не публикуется)",
         "operationId": "downloadFile",
         "security": [
           {
@@ -630,8 +630,11 @@
           }
         ],
         "responses": {
-          "307": {
-            "description": "Redirect to the presigned URL"
+          "200": {
+            "description": "File content",
+            "content": {
+              "application/octet-stream": {}
+            }
           },
           "400": {
             "description": "Bad request",
@@ -4811,6 +4814,202 @@
         }
       }
     },
+    "/api/teacher/submissions/{submission_id}/ai-detection/rerun": {
+      "post": {
+        "tags": [
+          "teacher-submissions"
+        ],
+        "summary": "Повторить расчёт вероятности ИИ-генерации по сохранённому входу; итог — `ai_detection.updated`",
+        "operationId": "rerunAiDetection",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Submission Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDetectionRerunAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teacher/submissions/{submission_id}/ai-detection/input": {
+      "get": {
+        "tags": [
+          "teacher-submissions"
+        ],
+        "summary": "Подготовленный вход детектора текущей попытки (проверка расчёта)",
+        "operationId": "getAiDetectionInput",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Submission Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDetectionInput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/teacher/submissions/{submission_id}/chat/messages": {
       "get": {
         "tags": [
@@ -6236,6 +6435,26 @@
               "format": "uuid",
               "title": "Assignment Id"
             }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ключ операции «сдать» (UUID клиента). Повтор с тем же ключом — после двойного нажатия или обрыва связи — не создаёт новую попытку, а возвращает созданную (`Idempotent-Replayed: true`). Осознанная пересдача — новый ключ",
+              "title": "Idempotency-Key"
+            },
+            "description": "Ключ операции «сдать» (UUID клиента). Повтор с тем же ключом — после двойного нажатия или обрыва связи — не создаёт новую попытку, а возвращает созданную (`Idempotent-Replayed: true`). Осознанная пересдача — новый ключ"
           }
         ],
         "requestBody": {
@@ -6627,6 +6846,491 @@
   },
   "components": {
     "schemas": {
+      "AiDetection": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "partial",
+              "insufficient_data",
+              "unsupported_language",
+              "not_applicable",
+              "disabled",
+              "failed",
+              "not_checked"
+            ],
+            "title": "Status",
+            "description": "Состояние расчёта вероятности ИИ-генерации текущей попытки: `pending`/`running` — «Проверяем»; `done` — процент; `partial` — процент по обработанному материалу и «Проверено частично»; `insufficient_data` — «Недостаточно данных»; `unsupported_language` — «Язык не поддерживается»; `not_applicable` (ZIP с компьютера), `disabled`, `not_checked` (работа сдана до появления расчёта) — «—»; `failed` — «Проверка недоступна»"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "code",
+                  "text"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "`code` — исходники GitHub (CodeGenDetect-CodeBert), `text` — отчёт (ModernBERT), `null` — формат без расчёта"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent",
+            "description": "Целое 0–100 только для `done` и `partial`: вероятность модели × 100, округление половины вверх, считается один раз на сервере. Иначе `null`. Сигнал только для преподавателя: на оценку не влияет"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability",
+            "description": "Исходная вероятность модели 0–1 без округления"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Revision"
+          },
+          "algorithm_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Algorithm Version",
+            "description": "Версия подготовки SkillProof и агрегации детектора"
+          },
+          "input_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Fingerprint",
+            "description": "sha256 подготовленного входа модели"
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha",
+            "description": "Коммит, по снимку которого считали (GitHub)"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiDetectionCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Причина частичного охвата, отсутствия числа или сбоя — безопасный текст"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "Сколько раз запускался расчёт"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "can_rerun": {
+            "type": "boolean",
+            "title": "Can Rerun",
+            "description": "Доступен повтор расчёта по сохранённому входу"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "kind",
+          "percent",
+          "probability",
+          "model_id",
+          "model_revision",
+          "algorithm_version",
+          "input_fingerprint",
+          "commit_sha",
+          "coverage",
+          "reason",
+          "attempts",
+          "checked_at",
+          "can_rerun"
+        ],
+        "title": "AiDetection"
+      },
+      "AiDetectionCodeCoverage": {
+        "properties": {
+          "files_checked": {
+            "type": "integer",
+            "title": "Files Checked",
+            "description": "Файлов отправлено модели"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/AiDetectionLanguageCount"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens",
+            "description": "Содержательных токенов, учтённых моделью"
+          },
+          "windows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Windows"
+          },
+          "excluded": {
+            "items": {
+              "$ref": "#/components/schemas/AiDetectionExclusion"
+            },
+            "type": "array",
+            "title": "Excluded"
+          },
+          "unsupported_languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unsupported Languages",
+            "description": "«JavaScript (3)» — исходники, которые модель не проверяет"
+          },
+          "template_applied": {
+            "type": "boolean",
+            "title": "Template Applied",
+            "description": "Стартовый код версии задания вычтен"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files_checked",
+          "languages",
+          "tokens",
+          "windows",
+          "excluded",
+          "unsupported_languages",
+          "template_applied"
+        ],
+        "title": "AiDetectionCodeCoverage"
+      },
+      "AiDetectionCoverage": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiDetectionCodeCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiDetectionTextCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "AiDetectionCoverage"
+      },
+      "AiDetectionExclusion": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "dependency",
+              "build_artifact",
+              "vcs",
+              "generated",
+              "binary",
+              "template",
+              "ambiguous_language",
+              "unsupported_language",
+              "read_limit",
+              "volume_limit",
+              "empty",
+              "not_source"
+            ],
+            "title": "Reason",
+            "description": "Почему файлы не отправлены модели"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Examples",
+            "description": "До 10 путей для примера"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "count",
+          "examples"
+        ],
+        "title": "AiDetectionExclusion"
+      },
+      "AiDetectionInput": {
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "title": "Fingerprint",
+            "description": "sha256 канонического JSON `payload`"
+          },
+          "algorithm_version": {
+            "type": "string",
+            "title": "Algorithm Version"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload",
+            "description": "Точное тело `POST /v1/detect` детектора"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fingerprint",
+          "algorithm_version",
+          "payload"
+        ],
+        "title": "AiDetectionInput"
+      },
+      "AiDetectionLanguageCount": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "python",
+              "java",
+              "cpp"
+            ],
+            "title": "Language"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "files"
+        ],
+        "title": "AiDetectionLanguageCount"
+      },
+      "AiDetectionRerunAccepted": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "partial",
+              "insufficient_data",
+              "unsupported_language",
+              "not_applicable",
+              "disabled",
+              "failed",
+              "not_checked"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "AiDetectionRerunAccepted"
+      },
+      "AiDetectionTextCoverage": {
+        "properties": {
+          "extracted_chars": {
+            "type": "integer",
+            "title": "Extracted Chars",
+            "description": "Символов текста из разбора документа (без служебной пометки)"
+          },
+          "sent_chars": {
+            "type": "integer",
+            "title": "Sent Chars",
+            "description": "Символов отправлено модели после исключений"
+          },
+          "processed_chars": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processed Chars",
+            "description": "Символов, обработанных моделью"
+          },
+          "processed_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processed Share",
+            "description": "Доля отправленного текста, обработанная моделью, 0–1"
+          },
+          "source_truncated": {
+            "type": "boolean",
+            "title": "Source Truncated",
+            "description": "Разбор документа обрезал текст: исходный объём неизвестен"
+          },
+          "model_truncated": {
+            "type": "boolean",
+            "title": "Model Truncated"
+          },
+          "truncation_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "max_chars",
+                  "max_windows"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Truncation Reason"
+          },
+          "excluded_methodology_chars": {
+            "type": "integer",
+            "title": "Excluded Methodology Chars"
+          },
+          "excluded_code_chars": {
+            "type": "integer",
+            "title": "Excluded Code Chars"
+          },
+          "methodology_applied": {
+            "type": "boolean",
+            "title": "Methodology Applied"
+          }
+        },
+        "type": "object",
+        "required": [
+          "extracted_chars",
+          "sent_chars",
+          "processed_chars",
+          "processed_share",
+          "source_truncated",
+          "model_truncated",
+          "truncation_reason",
+          "excluded_methodology_chars",
+          "excluded_code_chars",
+          "methodology_applied"
+        ],
+        "title": "AiDetectionTextCoverage"
+      },
       "AssignmentBrief": {
         "properties": {
           "id": {
@@ -7047,7 +7751,24 @@
               }
             ],
             "title": "Ai Generation Percent",
-            "description": "В первой версии всегда `null` (показывать «—»)"
+            "description": "Целое 0–100 только для `done` и `partial`: вероятность модели × 100, округление половины вверх, считается один раз на сервере. Иначе `null`. Сигнал только для преподавателя: на оценку не влияет"
+          },
+          "ai_generation_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "partial",
+              "insufficient_data",
+              "unsupported_language",
+              "not_applicable",
+              "disabled",
+              "failed",
+              "not_checked"
+            ],
+            "title": "Ai Generation Status",
+            "description": "Состояние расчёта вероятности ИИ-генерации текущей попытки: `pending`/`running` — «Проверяем»; `done` — процент; `partial` — процент по обработанному материалу и «Проверено частично»; `insufficient_data` — «Недостаточно данных»; `unsupported_language` — «Язык не поддерживается»; `not_applicable` (ZIP с компьютера), `disabled`, `not_checked` (работа сдана до появления расчёта) — «—»; `failed` — «Проверка недоступна»"
           },
           "requirements_passed": {
             "anyOf": [
@@ -7094,6 +7815,7 @@
           "similarity_percent",
           "similarity_level",
           "ai_generation_percent",
+          "ai_generation_status",
           "requirements_passed",
           "requirements_total",
           "grade"
@@ -10826,6 +11548,18 @@
           "can_resubmit": {
             "type": "boolean",
             "title": "Can Resubmit"
+          },
+          "autocheck_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autocheck Notice",
+            "description": "Технический сбой автопроверки и следующий шаг; это не замечание к работе (история 2)"
           }
         },
         "type": "object",
@@ -10988,7 +11722,25 @@
                 "type": "null"
               }
             ],
-            "title": "Ai Generation Percent"
+            "title": "Ai Generation Percent",
+            "description": "Целое 0–100 только для `done` и `partial`: вероятность модели × 100, округление половины вверх, считается один раз на сервере. Иначе `null`. Сигнал только для преподавателя: на оценку не влияет"
+          },
+          "ai_generation_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "partial",
+              "insufficient_data",
+              "unsupported_language",
+              "not_applicable",
+              "disabled",
+              "failed",
+              "not_checked"
+            ],
+            "title": "Ai Generation Status",
+            "description": "Состояние расчёта вероятности ИИ-генерации текущей попытки: `pending`/`running` — «Проверяем»; `done` — процент; `partial` — процент по обработанному материалу и «Проверено частично»; `insufficient_data` — «Недостаточно данных»; `unsupported_language` — «Язык не поддерживается»; `not_applicable` (ZIP с компьютера), `disabled`, `not_checked` (работа сдана до появления расчёта) — «—»; `failed` — «Проверка недоступна»"
           },
           "requirements_passed": {
             "anyOf": [
@@ -11018,6 +11770,7 @@
           "similarity_percent",
           "similarity_level",
           "ai_generation_percent",
+          "ai_generation_status",
           "requirements_passed",
           "requirements_total"
         ],
@@ -11344,6 +12097,10 @@
               }
             ]
           },
+          "ai_detection": {
+            "$ref": "#/components/schemas/AiDetection",
+            "description": "Вероятность ИИ-генерации: источник, модель, охват, причина (только преподавателю)"
+          },
           "scenarios": {
             "items": {
               "$ref": "#/components/schemas/ScenarioCheck"
@@ -11366,6 +12123,7 @@
           "sandbox_status",
           "chat_id",
           "grade",
+          "ai_detection",
           "scenarios"
         ],
         "title": "TeacherSubmission"

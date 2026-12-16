@@ -73,9 +73,15 @@ function AssistantShell({
 }
 
 /** Подтверждения внутри ответа: отделены линией от текста модели. */
-function BubbleEvidence({ evidence }: { evidence: Parameters<typeof EvidenceList>[0]["items"] }) {
+function BubbleEvidence({
+  evidence,
+  onOpenFile,
+}: {
+  evidence: Parameters<typeof EvidenceList>[0]["items"]
+  onOpenFile?: (ref: string) => void
+}) {
   if (evidence.length === 0) return null
-  return <EvidenceList items={evidence} className="border-t border-border pt-2" />
+  return <EvidenceList items={evidence} className="border-t border-border pt-2" onOpenFile={onOpenFile} />
 }
 
 function RunNote({ tone, children }: { tone: "warning" | "danger"; children: React.ReactNode }) {
@@ -91,16 +97,18 @@ export function AssistantMessage({
   message,
   variant,
   footer,
+  onOpenFile,
 }: {
   message: ChatMessage
   variant: ChatVariant
   footer?: React.ReactNode
+  onOpenFile?: (ref: string) => void
 }) {
   const evidence = toEvidenceList(message.evidence)
   return (
     <AssistantShell variant={variant}>
       {message.text ? <div><RichText text={message.text} /></div> : null}
-      <BubbleEvidence evidence={evidence} />
+      <BubbleEvidence evidence={evidence} onOpenFile={onOpenFile} />
       {message.run_status === "partial" && <RunNote tone="warning">Ответ неполный: агент не всё успел проверить</RunNote>}
       {message.run_status === "failed" && <RunNote tone="danger">Агент не смог завершить ответ</RunNote>}
       <RunSteps steps={message.steps ?? []} live={false} />
@@ -110,7 +118,15 @@ export function AssistantMessage({
 }
 
 /** Ответ, который ещё собирается из событий: шаги, поток текста, ошибка. */
-export function LiveAssistantTurn({ turn, variant }: { turn: LiveTurn; variant: ChatVariant }) {
+export function LiveAssistantTurn({
+  turn,
+  variant,
+  onOpenFile,
+}: {
+  turn: LiveTurn
+  variant: ChatVariant
+  onOpenFile?: (ref: string) => void
+}) {
   const running = turn.phase === "running" || turn.phase === "sending"
   if (turn.phase === "send_failed") return null
   const current = [...turn.steps].reverse().find((s) => s.status === "started")
@@ -126,7 +142,7 @@ export function LiveAssistantTurn({ turn, variant }: { turn: LiveTurn; variant: 
           {current?.summary || "Агент работает…"}
         </p>
       ) : null}
-      <BubbleEvidence evidence={turn.evidence} />
+      <BubbleEvidence evidence={turn.evidence} onOpenFile={onOpenFile} />
       {turn.outcome === "partial" && (
         <RunNote tone="warning">Ответ неполный{turn.partialReason ? `: ${turn.partialReason}` : ""}</RunNote>
       )}

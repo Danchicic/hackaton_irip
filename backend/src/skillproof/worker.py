@@ -26,6 +26,10 @@ broker.register_task(handlers.compute_similarity, task_name=names.COMPUTE_SIMILA
 broker.register_task(handlers.process_agent_request, task_name=names.PROCESS_AGENT_REQUEST)
 broker.register_task(handlers.sync_memory_rules, task_name=names.SYNC_MEMORY_RULES)
 broker.register_task(handlers.inspect_file, task_name=names.INSPECT_FILE)
+broker.register_task(handlers.detect_ai_generation, task_name=names.DETECT_AI_GENERATION, timeout=1800)
+broker.register_task(
+    handlers.sweep_ai_detections, task_name=names.SWEEP_AI_DETECTIONS, schedule=[{"cron": "* * * * *"}]
+)
 broker.register_task(
     handlers.poll_agent_runs,
     task_name=names.POLL_AGENT_RUNS,

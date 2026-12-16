@@ -5,6 +5,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from skillproof.application.detection.views import detection_view
 from skillproof.application.dto.submissions import (
     AssignmentBrief,
     AttemptDTO,
@@ -159,6 +160,14 @@ class SqlTeacherSubmissionQueries(TeacherSubmissionQueries):
             )
         sim = t.similarity_results.c
         score = await self._session.scalar(select(sim.score).where(sim.attempt_id == attempt.id))
+        det = t.ai_detections.c
+        detection_row = (
+            await self._session.execute(select(t.ai_detections).where(det.attempt_id == attempt.id))
+        ).first()
+        has_input = attempt.archive_file_id is not None if attempt.kind.is_code else attempt.file_id is not None
+        ai_detection = detection_view(
+            detection_row, submission_format=attempt.kind, has_input=has_input, settings=self._settings
+        )
         sb = t.sandboxes.c
         sandbox_status = await self._session.scalar(
             select(sb.status).where(sb.attempt_id == attempt.id).order_by(sb.created_at.desc()).limit(1)
@@ -191,7 +200,8 @@ class SqlTeacherSubmissionQueries(TeacherSubmissionQueries):
                     if score is not None
                     else None
                 ),
-                ai_generation_percent=None,
+                ai_generation_percent=ai_detection.percent,
+                ai_generation_status=str(ai_detection.status),
                 requirements_passed=with_result.requirements_passed if with_result else None,
                 requirements_total=with_result.requirements_total if with_result else None,
             ),
@@ -200,6 +210,7 @@ class SqlTeacherSubmissionQueries(TeacherSubmissionQueries):
             sandbox_status=sandbox_status,
             chat_id=chat_id,
             grade=await self._grade(attempt.id),
+            ai_detection=ai_detection,
             scenarios=_scenario_checks(with_result.report if with_result else None),
         )
 

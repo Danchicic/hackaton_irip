@@ -1,5 +1,6 @@
 import Link from "next/link"
 
+import { AiGenerationCell } from "@/entities/ai-detection"
 import { routes } from "@/shared/config"
 import { formatDayMonth } from "@/shared/lib/date"
 import { Badge } from "@/shared/ui/badge"
@@ -73,7 +74,9 @@ export function SubmissionsTable({ rows, timeZone }: { rows: readonly Submission
                   percentLabel(row.similarity_percent)
                 )}
               </TableCell>
-              <TableCell>{percentLabel(row.ai_generation_percent)}</TableCell>
+              <TableCell>
+                <AiGenerationCell status={row.ai_generation_status} percent={row.ai_generation_percent} />
+              </TableCell>
               <TableCell>
                 {requirements.kind === "badge" ? (
                   <Badge variant={requirements.variant} className={PILL}>{requirements.label}</Badge>

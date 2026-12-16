@@ -24,7 +24,6 @@ from skillproof.application.interfaces.events import EventPublisher, chat_channe
 from skillproof.application.interfaces.security import TokenService
 from skillproof.application.interfaces.uow import UnitOfWork
 from skillproof.application.pipeline.runner import PipelineService
-from skillproof.application.submissions.common import notify_submission
 from skillproof.config import Settings
 from skillproof.domain.assignments.entities import CheckScenario, VersionStatus
 from skillproof.domain.reviews.entities import AgentChat, AgentRequest, AgentRequestKind, RunStatus
@@ -278,28 +277,20 @@ class AgentRequestProcessor:
         sandbox_access = None
         document = None
         if attempt.kind.is_code:
-
-            async def on_status(status: str) -> None:
-                await self._publish(request, chat, "sandbox.status", {"status": status})
-                submission = await self._uow.submissions.get(attempt.submission_id)
-                if submission is not None:
-                    await notify_submission(
-                        self._events,
-                        submission,
-                        "sandbox.status",
-                        {"status": status},
-                        teacher_only=True,
-                        row_changed=False,
-                    )
-
-            sandbox = await self._pipeline.ensure_deployed(attempt, on_status)
-            if sandbox is not None:
+            # The backend only reports whether the project is running; launching the selected version is the
+            # agent's own action through the gateway (`app_deploy` → `POST /internal/sandboxes/{id}/deploy`).
+            found = await self._pipeline.chat_sandbox(attempt)
+            if found is not None:
+                sandbox, running = found
+                if running:
+                    await self._publish(request, chat, "sandbox.status", {"status": "ready"})
                 sandbox_access = SandboxAccess(
                     gateway_url=f"{self._settings.sandbox_gateway_url.rstrip('/')}/{sandbox.id}",
                     token=self._tokens.issue_sandbox_token(
                         sandbox.id, attempt.id, timedelta(seconds=self._settings.sandbox_chat_token_ttl_s)
                     ),
                     workdir=sandbox.workdir or self._settings.sandbox_workdir,
+                    status="running" if running else "stopped",
                 )
         elif attempt.file_id:
             stored = await self._uow.files.get(attempt.file_id)

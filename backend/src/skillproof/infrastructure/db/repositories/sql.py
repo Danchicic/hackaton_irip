@@ -8,6 +8,7 @@ from skillproof.application.interfaces import repositories as r
 from skillproof.domain.academic.entities import Course, Discipline, Group, Institute, Semester, TeachingLoad
 from skillproof.domain.assignments.entities import Assignment, AssignmentVersion, CheckScenario, Question, Requirement
 from skillproof.domain.common.files import StoredFile
+from skillproof.domain.detection.entities import AiDetection, AiDetectionStatus
 from skillproof.domain.identity.entities import RefreshToken, User
 from skillproof.domain.reviews.entities import (
     AgentChat,
@@ -180,6 +181,17 @@ class SqlAssignmentRepository(SqlRepository[Assignment], r.AssignmentRepository)
         )
         return bool(await self._session.scalar(stmt))
 
+    async def find_with_title(self, teacher_id: uuid.UUID, title: str) -> Assignment | None:
+        a, v = t.assignments.c, t.assignment_versions.c
+        assignment_id = await self._session.scalar(
+            select(a.id)
+            .join(t.assignment_versions, v.assignment_id == a.id)
+            .where(a.teacher_id == teacher_id, a.deleted_at.is_(None), v.title == title)
+            .order_by(a.created_at)
+            .limit(1)
+        )
+        return await self.get(assignment_id) if assignment_id else None
+
 
 class SqlAssignmentVersionRepository(SqlRepository[AssignmentVersion], r.AssignmentVersionRepository):
     entity = AssignmentVersion
@@ -243,6 +255,10 @@ class SqlAttemptRepository(SqlRepository[SubmissionAttempt], r.AttemptRepository
         c = t.submission_attempts.c
         return await self._all(self._select().where(c.submission_id == submission_id).order_by(c.number))
 
+    async def get_by_idempotency_key(self, submission_id: uuid.UUID, key: str) -> SubmissionAttempt | None:
+        c = t.submission_attempts.c
+        return await self._one(self._select().where(c.submission_id == submission_id, c.idempotency_key == key))
+
     async def list_current_for_assignment(self, assignment_id: uuid.UUID) -> Sequence[SubmissionAttempt]:
         s = t.submissions.c
         return await self._all(
@@ -287,6 +303,10 @@ class SqlSandboxRepository(SqlRepository[Sandbox], r.SandboxRepository):
             .where(c.attempt_id == attempt_id, c.status.not_in([SandboxStatus.STOPPED, SandboxStatus.FAILED]))
             .order_by(c.created_at.desc())
         )
+
+    async def latest_for_attempt(self, attempt_id: uuid.UUID) -> Sandbox | None:
+        c = t.sandboxes.c
+        return await self._one(self._select().where(c.attempt_id == attempt_id).order_by(c.created_at.desc()))
 
     async def list_expired(self, now: datetime) -> Sequence[Sandbox]:
         c = t.sandboxes.c
@@ -388,3 +408,40 @@ class SqlAgentRequestRepository(SqlRepository[AgentRequest], r.AgentRequestRepos
         c = t.agent_requests.c
         stmt = select(exists().where(c.attempt_id == attempt_id, c.status.in_(ACTIVE_RUN)))
         return bool(await self._session.scalar(stmt))
+
+    async def active_for_attempt(self, attempt_id: uuid.UUID, kind: AgentRequestKind) -> AgentRequest | None:
+        c = t.agent_requests.c
+        stmt = (
+            self._select()
+            .where(c.attempt_id == attempt_id, c.kind == kind, c.status.in_(ACTIVE_RUN))
+            .order_by(c.created_at.desc())
+            .limit(1)
+        )
+        return await self._one(stmt)
+
+
+class SqlAiDetectionRepository(SqlRepository[AiDetection], r.AiDetectionRepository):
+    entity = AiDetection
+
+    async def get_for_attempt(self, attempt_id: uuid.UUID, *, lock: bool = False) -> AiDetection | None:
+        stmt = self._select().where(t.ai_detections.c.attempt_id == attempt_id)
+        if lock:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        return await self._one(stmt)
+
+    async def list_due(self, now: datetime, stuck_before: datetime, limit: int) -> Sequence[uuid.UUID]:
+        c = t.ai_detections.c
+        stmt = (
+            select(c.attempt_id)
+            .where(
+                or_(
+                    (c.status == AiDetectionStatus.PENDING)
+                    & c.next_attempt_at.is_not(None)
+                    & (c.next_attempt_at <= now),
+                    (c.status == AiDetectionStatus.RUNNING) & (c.started_at <= stuck_before),
+                )
+            )
+            .order_by(c.updated_at)
+            .limit(limit)
+        )
+        return list((await self._session.scalars(stmt)).all())

@@ -44,13 +44,20 @@ class Api:
         return r.json()
 
 
+FIXED_DATE = (2026, 1, 1, 0, 0, 0)
+
+
 def zip_dir(directory: Path, root_folder: str | None = None) -> bytes:
+    """Deterministic archive: fixed timestamps and modes, so rebuilding unchanged fixtures gives the same bytes."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(directory.rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts and path.name != ".DS_Store":
                 rel = path.relative_to(directory).as_posix()
-                zf.write(path, f"{root_folder}/{rel}" if root_folder else rel)
+                info = zipfile.ZipInfo(f"{root_folder}/{rel}" if root_folder else rel, date_time=FIXED_DATE)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                zf.writestr(info, path.read_bytes())
     return buf.getvalue()
 
 

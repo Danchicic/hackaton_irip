@@ -1,0 +1,114 @@
+# Organiser stand data (`skillproof organizer --kit /kit`, run by the `seed` compose service on every start).
+# Idempotent: existing accounts keep their passwords, existing assignments and works are not touched.
+# Passwords are NOT here: SKILLPROOF_TEACHER_PASSWORD and SKILLPROOF_STUDENT_PASSWORD from the root .env
+# are set when an account is created. All people and works are synthetic.
+#
+# What is deliberately NOT seeded (the organiser does it in the UI): the discipline rule and the assignment of
+# story 1 (and story 5 on top of it), chats, scenarios, analyses, questions, grades, teacher profile.
+
+structure:
+  institutes:
+    - code: ИСД
+      name: Институт синтетических данных
+      courses:
+        - number: 3
+          groups: [ПИ-31]
+  disciplines:
+    - Разработка веб-API
+    - Проектирование баз данных
+  semesters:
+    - name: Осенний семестр
+      starts_on: 2026-09-01
+      ends_on: 2027-06-30
+      current: true
+  users:
+    - {login: teacher, role: teacher, full_name: Королёва Анна Сергеевна, short_name: Анна Сергеевна}
+    - {login: teacher2, role: teacher, full_name: Петров Игорь Валентинович, short_name: Игорь Валентинович}
+    - {login: student1, role: student, group: ПИ-31, full_name: Алексеев Дмитрий, short_name: Дмитрий Алексеев}
+    - {login: student2, role: student, group: ПИ-31, full_name: Борисова Мария, short_name: Мария Борисова}
+    - {login: student3, role: student, group: ПИ-31, full_name: Власов Игорь, short_name: Игорь Власов}
+    - {login: student4, role: student, group: ПИ-31, full_name: Гусева Елена, short_name: Елена Гусева}
+    - {login: student5, role: student, group: ПИ-31, full_name: Денисов Артём, short_name: Артём Денисов}
+    - {login: student6, role: student, group: ПИ-31, full_name: Ершова Полина, short_name: Полина Ершова}
+    - {login: student7, role: student, group: ПИ-31, full_name: Зайцев Кирилл, short_name: Кирилл Зайцев}
+    - {login: student8, role: student, group: ПИ-31, full_name: Иванова Дарья, short_name: Дарья Иванова}
+  teaching_load:
+    # «Разработка веб-API» has no rules: story 1 creates the rule there. teacher2 teaches the same discipline
+    # and must not see teacher's rule; «Проектирование баз данных» is the second discipline of teacher.
+    - {teacher: teacher, discipline: Разработка веб-API, groups: [ПИ-31]}
+    - {teacher: teacher, discipline: Проектирование баз данных, groups: [ПИ-31]}
+    - {teacher: teacher2, discipline: Разработка веб-API, groups: [ПИ-31]}
+
+users_api_requirements: &users_api
+  - text: Регистрация пользователя с новым email (POST /register) возвращает HTTP 201.
+    hint: POST /register с новым email
+    ref: п. 3.1
+  - text: Повторная регистрация с тем же email возвращает HTTP 409.
+    hint: Дважды POST /register с одним email
+    ref: п. 3.2
+  - text: Запрос списка пользователей GET /users без авторизации возвращает HTTP 401.
+    hint: GET /users без заголовка Authorization
+    ref: п. 3.3
+
+assignments:
+  # Story 2: the student uploads users-api-no-auth.zip and finds the 401 remark before grading.
+  - title: ЛР 3. REST API пользователей (автопроверка)
+    teacher: teacher
+    discipline: Разработка веб-API
+    group: ПИ-31
+    format: archive
+    feedback: auto
+    methodology: files/users_api_metodichka.pdf
+    requirements: *users_api
+
+  # Story 4: a correct project already submitted by student6; the chat is bound to this attempt.
+  - title: ЛР 3. REST API пользователей (разбор в чате)
+    teacher: teacher
+    discipline: Разработка веб-API
+    group: ПИ-31
+    format: archive
+    feedback: manual
+    methodology: files/users_api_metodichka.pdf
+    requirements: *users_api
+    submissions:
+      - {student: student6, file: files/users-api-correct.zip}
+
+  # Story 3: three works on one starter template (A original, B renamed copy, C independent).
+  - title: ЛР 1. Сумма положительных чисел
+    teacher: teacher
+    discipline: Разработка веб-API
+    group: ПИ-31
+    format: archive
+    feedback: manual
+    template: files/similarity-template.zip
+    requirements:
+      - text: Функция solve возвращает сумму положительных чисел списка.
+        hint: Вызвать solve на списке с отрицательными числами
+    submissions:
+      - {student: student3, file: files/similarity-sub-a.zip}
+      - {student: student4, file: files/similarity-sub-b.zip}
+      - {student: student5, file: files/similarity-sub-c.zip}
+
+  # AI-detection, document: the student uploads one of files/report-*.{pdf,docx,txt}.
+  - title: Практика 2. Время отклика веб-сервиса (отчёт)
+    teacher: teacher
+    discipline: Разработка веб-API
+    group: ПИ-31
+    format: file
+    feedback: manual
+    methodology: files/practice2_metodichka.pdf
+    requirements:
+      - text: Отчёт содержит описание стенда, таблицу измерений и выводы.
+        hint: Проверить разделы отчёта
+        ref: разд. 3
+
+  # AI-detection, code: the student submits a link to a public GitHub repository.
+  - title: Практика 3. Проект на GitHub
+    teacher: teacher
+    discipline: Разработка веб-API
+    group: ПИ-31
+    format: github
+    feedback: manual
+    requirements:
+      - text: В репозитории есть README с инструкцией запуска.
+        hint: Проверить README

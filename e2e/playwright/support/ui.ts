@@ -26,6 +26,11 @@ export async function startAssignment(
   await page.getByRole("combobox", { name: "Дисциплина" }).selectOption(opts.discipline);
   await page.getByRole("textbox", { name: "Дедлайн" }).fill("30.12.2026");
   await page.getByRole("button", { name: /ZIP-архив проекта/ }).click();
+  if (opts.feedbackManual !== undefined) {
+    const mode = opts.feedbackManual ? /После просмотра преподавателем/ : /Автоматическая ограниченная/;
+    await page.getByRole("radio", { name: mode }).check();
+    await expect(page.getByRole("radio", { name: mode })).toBeChecked();
+  }
   if (opts.methodology) {
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Загрузить методичку" }).click();
@@ -42,6 +47,9 @@ export async function startAssignment(
 export async function askAgent(page: Page, text: string): Promise<Locator> {
   const log = page.getByRole("log", { name: "Сообщения" });
   const replies = log.getByText("Агент:", { exact: true });
+  // While a dialog (e.g. the code sheet) is open or still closing, the rest of the page is hidden from the
+  // accessibility tree and the log would count zero replies.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const before = await replies.count();
   await page.getByRole("textbox", { name: "Сообщение агенту" }).fill(text);
   // The composer accepts a message only after the chat history (and chat_id) has loaded.
@@ -88,4 +96,50 @@ export async function runSteps(reply: Locator): Promise<Locator> {
   const summary = reply.getByText("Ход работы", { exact: true });
   if (await summary.isVisible()) await summary.click();
   return reply;
+}
+
+/** Logout through the header menu (the way a user switches roles in one browser). */
+export async function logout(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /меню пользователя/ }).click();
+  await page.getByRole("menuitem", { name: "Выйти" }).click();
+  await page.waitForURL(/\/login$/);
+}
+
+/** Login through the visible form without clearing cookies (keeps the browser history and tabs). */
+export async function loginForm(page: Page, user: string): Promise<void> {
+  if (!/\/login$/.test(page.url())) await page.goto("/login");
+  await page.getByRole("textbox", { name: "Логин" }).fill(user);
+  await page.getByRole("textbox", { name: "Пароль" }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await page.waitForURL(/\/(teacher|student)(\/|$)/);
+}
+
+/** The page does not scroll sideways: nothing sticks out of the viewport (narrow screens). */
+export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const scroll = document.documentElement.scrollWidth;
+    // wide tables and code scroll sideways inside their own container by design, decorative parts are hidden
+    // from assistive technology; anything else sticking out is cut off
+    const inScroller = (el: Element) => el.closest('[data-slot="table-container"], pre, [aria-hidden="true"]') !== null;
+    const clipped = (el: Element) => {
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        if (p.getBoundingClientRect().right <= width + 1 && getComputedStyle(p).overflowX !== "visible") return p;
+      }
+      return null;
+    };
+    const sticking = [...document.body.querySelectorAll("*")]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || inScroller(el) || getComputedStyle(el).position === "fixed") return false;
+        // sticks out of the viewport, or out of a clipping parent that itself fits (hidden by a scroll area)
+        const parent = clipped(el);
+        return r.right > width + 1 || (parent !== null && r.right > parent.getBoundingClientRect().right + 1);
+      })
+      .slice(0, 5)
+      .map((el) => `${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 40)}" right=${Math.round(el.getBoundingClientRect().right)}`);
+    return { width, scroll, sticking };
+  });
+  expect(overflow.sticking, `elements outside ${overflow.width}px`).toEqual([]);
+  expect(overflow.scroll).toBeLessThanOrEqual(overflow.width);
 }

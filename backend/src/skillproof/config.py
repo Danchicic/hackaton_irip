@@ -89,6 +89,20 @@ class Settings(BaseSettings):
     github_check_enabled: bool = True
     individual_questions_batch: int = 3
 
+    # AI-generation probability (docs/specs/irip-final/04-ai-detection.md). Off unless the detectors run.
+    ai_detection_code_enabled: bool = False
+    ai_detection_text_enabled: bool = False
+    detector_code_url: str = "http://detector-code:8200"
+    detector_text_url: str = "http://detector-text:8200"
+    detector_service_token: str = "dev-detector-token"
+    detector_timeout_s: float = 300.0
+    ai_detection_max_attempts: int = Field(default=4, ge=1)
+    ai_detection_retry_base_s: int = Field(default=30, ge=1)
+    ai_detection_lease_s: int = Field(default=900, ge=60)  # a «running» claim older than this is retaken
+    ai_detection_max_code_files: int = 400
+    ai_detection_max_code_mb: int = 2
+    ai_detection_min_text_letters: int = 100
+
 
 @lru_cache
 def get_settings() -> Settings:

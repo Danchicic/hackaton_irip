@@ -1,11 +1,13 @@
-"""AssignmentAgent graph: load_context -> respond -> validate -> (repair) -> emit."""
+"""AssignmentAgent graph: load_context -> select_preferences -> respond -> validate -> (repair) -> emit."""
 
 import json
 import operator
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, TypedDict
 
+import structlog
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
@@ -15,7 +17,7 @@ from langgraph.store.base import BaseStore
 
 from skillproof_agents.application.documents.models import OutlineSection
 from skillproof_agents.application.dto import AssignmentDraft, DocumentRef
-from skillproof_agents.application.graphs.assignment.schemas import AssignmentProposal
+from skillproof_agents.application.graphs.assignment.schemas import AssignmentProposal, PreferenceSelectionOut
 from skillproof_agents.application.graphs.assignment.validation import (
     ValidationContext,
     cited_preference_refs,
@@ -31,8 +33,10 @@ from skillproof_agents.application.graphs.common.llm import (
     run_tool_loop,
 )
 from skillproof_agents.application.graphs.common.text import emit_text
+from skillproof_agents.application.graphs.profile.feedback import Decision, apply_chat_feedback
 from skillproof_agents.application.graphs.profile.store import ProfileStore
 from skillproof_agents.application.interfaces.documents import DocumentError
+from skillproof_agents.application.interfaces.locks import ProfileLock
 from skillproof_agents.application.runs.errors import AgentRunError
 from skillproof_agents.application.tools.base import MemorySearchFn, ToolContext
 from skillproof_agents.application.tools.executor import ToolExecutor
@@ -41,6 +45,16 @@ from skillproof_agents.domain.profile import parse_preference_ref, preference_re
 
 MAX_ATTEMPTS = 2
 HISTORY_TURNS = 12
+METHODOLOGY_EXCERPT = 6000
+CAPTION_SEPARATOR = " Здесь: "
+logger = structlog.get_logger(__name__)
+
+SELECTION_TASK = (
+    "Отбери предпочтения из teacher_preferences, уместные в этом задании. Предпочтение подходит, только если "
+    "выполняется его applies_when, в задании (методичка, черновик или сообщение) есть подходящая операция и способ "
+    "проверки. Если задание только читает данные и ничего не изменяет, предпочтение о сохранности состояния после "
+    "отказа в записи не подходит. Ничего не выдумывай: operation и check_means бери из материалов задания."
+)
 
 
 class AssignmentState(TypedDict, total=False):
@@ -54,7 +68,13 @@ class AssignmentState(TypedDict, total=False):
     # Active profile preferences loaded for this turn (empty when the profile switch is off).
     preferences: list[dict[str, Any]]
     # Preferences already applied in this chat: not offered again, so a point the teacher removed stays removed.
+    # A teacher's refusal in this chat ("только здесь", "больше не предлагай", unclear scope) also lands here.
     handled_preference_ids: Annotated[list[str], operator.add]
+    # Loaded preferences that fit this assignment (topic, operation, means of checking): ref, operation, check_means.
+    selected_preferences: list[dict[str, Any]]
+    # Preferences suspended by an unclear refusal in this chat, waiting for the teacher's answer.
+    disputed_preference_ids: list[str]
+    disputed_preferences: list[dict[str, Any]]
     notes: list[str]
     scratch: list[BaseMessage]
     proposal: dict[str, Any] | None
@@ -68,6 +88,9 @@ class AssignmentState(TypedDict, total=False):
 class AssignmentDeps(GraphDeps):
     list_memory: Callable[[], Awaitable[list[dict[str, Any]]]] | None = None
     search_memory: MemorySearchFn | None = None
+    # Serialises the teacher's refusal with the background profile update (same lock as the update graph).
+    profile_lock: ProfileLock | None = None
+    now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
 
 def _section_label(section: dict[str, Any]) -> str:
@@ -88,20 +111,75 @@ def _rules_to_cover(state: AssignmentState) -> set[str]:
     return rules - in_draft - set(state.get("handled_rule_ids", []))
 
 
-def _offered_preferences(state: AssignmentState) -> list[dict[str, Any]]:
-    """Preferences the model may apply in this turn: loaded now, not yet applied in this draft or chat."""
-    request = state["request"]
-    if request["mode"] != "message" or not request.get("use_memory"):
-        return []
-    draft = AssignmentDraft.model_validate(request.get("draft") or {})
+def _used_preference_ids(state: AssignmentState) -> set[str]:
+    """Applied in this draft, applied earlier in this chat or refused by the teacher in this chat."""
+    draft = AssignmentDraft.model_validate(state["request"].get("draft") or {})
     in_draft = {
         parsed[0]
         for r in draft.requirements
         for s in r.sources
         if s.kind == "profile" and (parsed := parse_preference_ref(s.ref)) is not None
     }
-    handled = set(state.get("handled_preference_ids", [])) | in_draft
-    return [p for p in state.get("preferences", []) if p["id"] not in handled]
+    return set(state.get("handled_preference_ids", [])) | in_draft
+
+
+def _candidate_preferences(state: AssignmentState) -> list[dict[str, Any]]:
+    """Loaded now and not yet used in this draft or chat: what the relevance check looks at."""
+    request = state["request"]
+    if request["mode"] != "message" or not request.get("use_memory"):
+        return []
+    used = _used_preference_ids(state)
+    return [p for p in state.get("preferences", []) if p["id"] not in used]
+
+
+def _offered_preferences(state: AssignmentState) -> list[dict[str, Any]]:
+    """Preferences the model may apply in this turn: candidates that fit this assignment."""
+    selected = {p["ref"]: p for p in state.get("selected_preferences", [])}
+    return [
+        {**p, "operation": selected[p["ref"]].get("operation"), "check_means": selected[p["ref"]].get("check_means")}
+        for p in _candidate_preferences(state)
+        if p["ref"] in selected
+    ]
+
+
+def _feedback_refs(state: AssignmentState) -> dict[str, str]:
+    """Preferences the teacher may refuse or clarify in this turn: loaded ones and those disputed in this chat."""
+    request = state["request"]
+    if request["mode"] != "message" or not request.get("use_memory"):
+        return {}
+    items = [*state.get("preferences", []), *state.get("disputed_preferences", [])]
+    return {p["ref"]: p["id"] for p in items}
+
+
+def _caption_refresh_ops(draft: AssignmentDraft, touched: set[str]) -> list[dict[str, Any]]:
+    """After a teacher's manual edit the model's "Здесь: …" note may describe the old wording: drop it.
+
+    The profile source and the preference version stay; only the explanation of how it was applied goes.
+    """
+    ops: list[dict[str, Any]] = []
+    for requirement in draft.requirements:
+        if requirement.updated_by != "teacher" or requirement.id in touched:
+            continue
+        stale = [s for s in requirement.sources if s.kind == "profile" and CAPTION_SEPARATOR in (s.label or "")]
+        if not stale:
+            continue
+        sources = []
+        for source in requirement.sources:
+            item = source.model_dump(exclude_none=True)
+            if source in stale:
+                item["label"] = (source.label or "").split(CAPTION_SEPARATOR, 1)[0]
+            sources.append(item)
+        op: dict[str, Any] = {
+            "op": "update",
+            "requirement_id": requirement.id,
+            "text": requirement.text,
+            "sources": sources,
+            "reason": "Пояснение вклада профиля устарело после ручной правки",
+        }
+        if requirement.check_hint is not None:
+            op["check_hint"] = requirement.check_hint
+        ops.append(op)
+    return ops
 
 
 def _validation_context(state: AssignmentState) -> ValidationContext:
@@ -119,6 +197,10 @@ def _validation_context(state: AssignmentState) -> ValidationContext:
         memory_rule_texts={r["rule_id"]: r["text"] for r in state.get("memory_rules", [])},
         rules_to_cover=_rules_to_cover(state),
         preferences={p["ref"]: (p["statement"], p["confirmed_in"]) for p in _offered_preferences(state)},
+        applicable_preferences={
+            p["ref"] for p in _offered_preferences(state) if (p.get("operation") or "").strip() and p.get("check_means")
+        },
+        feedback_refs=_feedback_refs(state),
         question_kind=request.get("kind"),
         question_count=request.get("count"),
     )
@@ -176,9 +258,10 @@ def build_assignment_graph(
             rules = await deps.list_memory()
             emitter.step("load_context", "finished", f"Правила дисциплины из памяти: {len(rules)}")
         preferences: list[dict[str, Any]] = []
+        disputed: list[dict[str, Any]] = []
         teacher_id, discipline_id = request.get("teacher_id"), request.get("discipline_id")
         # Only active preferences of this teacher: general ones and those of this discipline. The switch off
-        # means no read at all, and an earlier checkpoint cannot leak them: the field is overwritten every turn.
+        # means no read at all, and an earlier checkpoint cannot leak them: the fields are overwritten every turn.
         if request.get("use_memory") and runtime.store is not None and teacher_id and discipline_id:
             profile = ProfileStore(runtime.store)
             for preference in await profile.applicable(teacher_id, discipline_id):
@@ -191,18 +274,98 @@ def build_assignment_graph(
                         "applies_when": preference.applies_when,
                         "action": preference.action,
                         "confirmed_in": preference.independent_assignments,
+                        "requires_state_change": preference.requires_state_change,
                     }
                 )
+            visible = {p.id for p in await profile.visible(teacher_id, discipline_id)}
+            for preference_id in state.get("disputed_preference_ids", []):
+                stored = await profile.get(teacher_id, preference_id) if preference_id in visible else None
+                if stored is not None and stored.is_disputed:
+                    disputed.append({"id": stored.id, "ref": preference_ref(stored), "statement": stored.statement})
             emitter.step("load_context", "finished", f"Предпочтения из профиля: {len(preferences)}")
         return {
             "outline": outline,
             "memory_rules": rules,
             "preferences": preferences,
+            "disputed_preferences": disputed,
+            "selected_preferences": [],
             "notes": notes,
             "attempts": 0,
             "errors": [],
             "proposal": None,
         }
+
+    async def select_preferences(state: AssignmentState) -> AssignmentState:
+        """Before generation: keep only preferences that fit the topic, operations and means of checking."""
+        candidates = _candidate_preferences(state)
+        if not candidates:
+            return {"selected_preferences": []}
+        request = state["request"]
+        draft = AssignmentDraft.model_validate(request.get("draft") or {})
+        ref = methodology_ref(state)
+        excerpt = None
+        if ref is not None and state.get("outline"):
+            excerpt = (await deps.document(ref)).text[:METHODOLOGY_EXCERPT]
+        payload = {
+            "task": "select_preferences",
+            "instruction": SELECTION_TASK,
+            "teacher_message": request.get("text") or "",
+            "draft": [{"text": r.text, "check_hint": r.check_hint} for r in draft.requirements],
+            "methodology": {"outline": [s["title"] for s in state.get("outline", [])], "excerpt": excerpt}
+            if excerpt is not None
+            else None,
+            "teacher_preferences": [
+                {k: p[k] for k in ("ref", "statement", "applies_when", "action", "requires_state_change")}
+                for p in candidates
+            ],
+        }
+        expected = {p["ref"] for p in candidates}
+
+        def every_preference_judged(out: PreferenceSelectionOut) -> list[str]:
+            missing = sorted(expected - {i.ref for i in out.items})
+            return [f"items: оцени каждое предпочтение из teacher_preferences, нет {ref}" for ref in missing]
+
+        try:
+            selection = await invoke_structured(
+                deps.model,
+                PreferenceSelectionOut,
+                [SystemMessage(content=deps.prompt.text), context_message(payload)],
+                method=deps.structured_method,
+                validate=every_preference_judged,
+                retries=2,
+                usage=deps.usage,
+            )
+        except StructuredOutputError:
+            # Without a verified relevance check no preference is offered: the turn itself goes on.
+            emitter.step("select_preferences", "failed", "Не удалось отобрать предпочтения профиля")
+            return {"selected_preferences": []}
+        by_ref = {p["ref"]: p for p in candidates}
+        logger.info(
+            "preferences_selected",
+            changes_state=selection.changes_state,
+            items=[
+                {
+                    "ref": i.ref,
+                    "applies": i.applies,
+                    "operation": bool((i.operation or "").strip()),
+                    "operation_changes_state": i.operation_changes_state,
+                }
+                for i in selection.items
+            ],
+        )
+        selected: list[dict[str, Any]] = []
+        for item in selection.items:
+            preference = by_ref.get(item.ref)
+            if preference is None or not item.applies or not (item.operation or "").strip():
+                continue
+            writes = item.operation_changes_state or selection.changes_state
+            if (preference["requires_state_change"] or item.requires_state_change) and not writes:
+                continue  # A read-only assignment: nothing to compare after a refused write.
+            selected.append(
+                {"ref": item.ref, "operation": item.operation, "check_means": (item.check_means or "").strip() or None}
+            )
+        emitter.step("select_preferences", "finished", f"Подходят к заданию: {len(selected)} из {len(candidates)}")
+        return {"selected_preferences": selected}
 
     async def respond(state: AssignmentState) -> AssignmentState:
         request = state["request"]
@@ -229,6 +392,7 @@ def build_assignment_graph(
             node="respond",
         )
         draft = AssignmentDraft.model_validate(request.get("draft") or {})
+        used = _used_preference_ids(state)
         payload = {
             "task": "assignment_questions" if request["mode"] == "questions" else "assignment_message",
             "teacher_message": request.get("text") or "",
@@ -242,9 +406,22 @@ def build_assignment_graph(
             # Saved discipline rules not yet reflected in the draft: each must become a requirement (or be
             # merged into a matching one as an extra source) unless it does not apply to this assignment.
             "memory_rules_to_cover": sorted(_rules_to_cover(state)),
-            # Inferred working preferences of this teacher, each confirmed in at least two assignments.
+            # Inferred working preferences of this teacher, each confirmed in at least two assignments, that fit
+            # this assignment: the operation they apply to and how it can be checked (null: ask the teacher).
             "teacher_preferences": [
-                {k: p[k] for k in ("ref", "statement", "applies_when", "action")} for p in _offered_preferences(state)
+                {k: p[k] for k in ("ref", "statement", "applies_when", "action", "operation", "check_means")}
+                for p in _offered_preferences(state)
+            ],
+            # Preferences already applied in this draft or chat and those waiting for the teacher's answer about
+            # the scope of a refusal: the teacher may refuse or clarify them (preference_feedback).
+            "applied_preferences": [
+                {"ref": p["ref"], "statement": p["statement"]}
+                for p in (state.get("preferences", []) if use_memory else [])
+                if p["id"] in used
+            ],
+            "disputed_preferences": [
+                {"ref": p["ref"], "statement": p["statement"]}
+                for p in (state.get("disputed_preferences", []) if use_memory else [])
             ],
             "draft": {
                 "requirements": [
@@ -348,20 +525,45 @@ def build_assignment_graph(
             "Модель не вернула корректный черновик: " + "; ".join(state.get("errors", []))[:1000],
         )
 
-    async def emit(state: AssignmentState) -> AssignmentState:
+    async def emit(state: AssignmentState, runtime: Runtime[None]) -> AssignmentState:
         proposal = AssignmentProposal.model_validate(state["proposal"])
+        request = state["request"]
         draft = _draft_payload(proposal)
+        if request["mode"] == "message":
+            touched = {op.requirement_id or "" for op in proposal.requirement_ops if op.op != "add"}
+            refresh = _caption_refresh_ops(AssignmentDraft.model_validate(request.get("draft") or {}), touched)
+            if refresh:
+                draft = draft or {"kind": "assignment", "requirement_ops": [], "questions": [], "conflicts": []}
+                draft["requirement_ops"].extend(refresh)
+        refs = _feedback_refs(state)
+        decisions: dict[str, Decision] = {
+            refs[f.ref]: f.decision for f in proposal.preference_feedback if f.ref in refs
+        }
+        teacher_id = request.get("teacher_id")
+        if decisions and runtime.store is not None and teacher_id:
+            # A refusal works at once, not after publication; the lock orders it with the background update.
+            changed = await apply_chat_feedback(
+                ProfileStore(runtime.store), deps.profile_lock, teacher_id, decisions, deps.now()
+            )
+            if changed:
+                emitter.step("emit", "finished", f"Профиль обновлён по вашему ответу: {len(changed)}")
+        disputed = [
+            pid
+            for pid in [*state.get("disputed_preference_ids", []), *decisions]
+            if decisions.get(pid, "unclear") == "unclear"
+        ]
         if draft is not None:
             emitter.draft(draft)
         emit_text(emitter, proposal.message)
-        request = state["request"]
         return {
             "reply": proposal.message,
             "draft_event": draft,
             "handled_rule_ids": sorted(cited_rule_ids(proposal)),
             "handled_preference_ids": sorted(
-                parsed[0] for ref in cited_preference_refs(proposal) if (parsed := parse_preference_ref(ref))
+                {parsed[0] for ref in cited_preference_refs(proposal) if (parsed := parse_preference_ref(ref))}
+                | {pid for pid, decision in decisions.items() if decision != "resume"}
             ),
+            "disputed_preference_ids": sorted(set(disputed)),
             "scratch": [],
             "history": [
                 {"role": "teacher", "text": request.get("text") or f"Сгенерировать вопросы ({request.get('kind')})"},
@@ -371,13 +573,15 @@ def build_assignment_graph(
 
     graph = StateGraph(AssignmentState)
     graph.add_node("load_context", load_context)
+    graph.add_node("select_preferences", select_preferences)
     graph.add_node("respond", respond)
     graph.add_node("validate", validate)
     graph.add_node("repair", repair)
     graph.add_node("fail", fail)
     graph.add_node("emit", emit)
     graph.add_edge(START, "load_context")
-    graph.add_edge("load_context", "respond")
+    graph.add_edge("load_context", "select_preferences")
+    graph.add_edge("select_preferences", "respond")
     graph.add_edge("respond", "validate")
     graph.add_conditional_edges("validate", after_validate, ["emit", "repair", "fail"])
     graph.add_edge("repair", "validate")

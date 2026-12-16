@@ -1,4 +1,4 @@
-import { subscribeToAccessToken, useSessionStore } from "@/shared/api";
+import { subscribeToAccessToken, subscribeToUserChange, useSessionStore } from "@/shared/api";
 
 describe("session store", () => {
   beforeEach(() => useSessionStore.setState({ accessToken: null, status: "unknown" }));
@@ -32,5 +32,32 @@ describe("session store", () => {
     expect(JSON.stringify({ ...localStorage })).not.toContain("secret");
     expect(JSON.stringify({ ...sessionStorage })).not.toContain("secret");
     expect(document.cookie).not.toContain("secret");
+  });
+});
+
+describe("user change", () => {
+  const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub, role: "teacher" })).replace(/=+$/, "")}.s`;
+  beforeEach(() => useSessionStore.setState({ accessToken: null, subject: null, status: "unknown" }));
+
+  it("reads the user id from the access token", () => {
+    useSessionStore.getState().setAccessToken(jwt("u-1"));
+    expect(useSessionStore.getState().subject).toBe("u-1");
+  });
+
+  it("fires on logout and on another user, not on login or a refresh of the same user", () => {
+    const listener = jest.fn();
+    const unsubscribe = subscribeToUserChange(listener);
+
+    useSessionStore.getState().setAccessToken(jwt("teacher"));
+    useSessionStore.getState().setAccessToken(jwt("teacher"));
+    expect(listener).not.toHaveBeenCalled();
+
+    // another tab logged in as a student: the next refresh brings their token
+    useSessionStore.getState().setAccessToken(jwt("student"));
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    useSessionStore.getState().clearSession();
+    expect(listener).toHaveBeenCalledTimes(2);
+    unsubscribe();
   });
 });

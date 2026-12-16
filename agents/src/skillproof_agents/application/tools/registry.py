@@ -3,7 +3,7 @@
 from typing import Literal
 
 from skillproof_agents.application.dto import SubmissionFormat, is_code_format
-from skillproof_agents.application.tools.app import APP_TOOLS
+from skillproof_agents.application.tools.app import APP_TOOLS, DEPLOY_TOOL
 from skillproof_agents.application.tools.base import ToolSpec
 from skillproof_agents.application.tools.context import MEMORY_TOOL, REPORT_TOOL, SCENARIO_TOOL
 from skillproof_agents.application.tools.document import DOCUMENT_TOOLS
@@ -28,4 +28,7 @@ def submission_toolset(submission_format: SubmissionFormat, *, agent: Literal["r
         tools = list(DOCUMENT_TOOLS)
     if agent == "assistant":
         tools += [REPORT_TOOL, SCENARIO_TOOL]
+        if is_code_format(submission_format):
+            # Only the chat launches the selected version; a review works on the environment the backend deployed.
+            tools.append(DEPLOY_TOOL)
     return tools

@@ -76,6 +76,7 @@ const row = (name: string, extra: Record<string, unknown>) => ({
   similarity_percent: 12,
   similarity_level: "low",
   ai_generation_percent: null,
+  ai_generation_status: "not_checked",
   requirements_passed: 5,
   requirements_total: 6,
   grade: null,
@@ -107,8 +108,8 @@ describe("TeacherAssignmentPage", () => {
         return reply(200, {
           total: 3,
           items: [
-            row("Алексеев Дмитрий", {}),
-            row("Власов Игорь", { similarity_percent: 61, similarity_level: "high", requirements_passed: 6, grade: 5 }),
+            row("Алексеев Дмитрий", { ai_generation_percent: 0, ai_generation_status: "done" }),
+            row("Власов Игорь", { similarity_percent: 61, similarity_level: "high", requirements_passed: 6, grade: 5, ai_generation_percent: 100, ai_generation_status: "partial" }),
             row("Ершова Полина", { submission_id: null, submitted_at: null, attempt_status: null, review_status: null, similarity_percent: null, similarity_level: null, requirements_passed: null, requirements_total: null }),
           ],
         });
@@ -124,11 +125,14 @@ describe("TeacherAssignmentPage", () => {
 
     const alekseev = (await screen.findByRole("link", { name: "Алексеев Дмитрий" })).closest("tr")!;
     expect(within(alekseev).getByText("5 из 6")).toBeInTheDocument();
+    expect(within(alekseev).getByText("0 %")).toBeInTheDocument();
     expect(within(alekseev).getByRole("link", { name: /Оценить/ })).toHaveAttribute("href", "/teacher/submissions/sub-Алексеев Дмитрий");
 
     const vlasov = screen.getByRole("link", { name: "Власов Игорь" }).closest("tr")!;
     expect(within(vlasov).getByText("61 %")).toHaveAttribute("data-variant", "danger");
     expect(within(vlasov).getByText("5")).toBeInTheDocument();
+    expect(within(vlasov).getByText("100 %")).toBeInTheDocument();
+    expect(within(vlasov).getByText("частично")).toBeInTheDocument();
 
     const ershova = screen.getByText("Ершова Полина").closest("tr")!;
     expect(within(ershova).getByText("Не сдано")).toBeInTheDocument();

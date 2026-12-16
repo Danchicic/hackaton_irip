@@ -13,6 +13,7 @@ from skillproof_agents.application.graphs.common.llm import (
 from skillproof_agents.application.graphs.review.schemas import IndividualQuestionsOut
 from skillproof_agents.application.interfaces.llm import StructuredMethod
 from skillproof_agents.application.prompts import Prompt
+from skillproof_agents.application.reviews.question_binding import QUESTIONS_INSTRUCTION, bind_to_code
 
 
 async def generate_more_questions(
@@ -60,9 +61,12 @@ async def generate_more_questions(
     out = await invoke_structured(
         model,
         IndividualQuestionsOut,
-        [SystemMessage(content=prompt.text), context_message(payload, instructions)],
+        [
+            SystemMessage(content=prompt.text),
+            context_message(payload, "\n".join(filter(None, [QUESTIONS_INSTRUCTION, instructions]))),
+        ],
         method=method,
         validate=validate,
         usage=usage,
     )
-    return [q.model_dump() for q in out.questions[:count]]
+    return bind_to_code([q.model_dump() for q in out.questions[:count]], requirements)

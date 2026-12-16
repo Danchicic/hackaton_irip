@@ -1,5 +1,6 @@
 """Domain errors → RFC 9457 Problem Details with a machine ``code``."""
 
+from collections.abc import Mapping
 from http import HTTPStatus
 from typing import Any
 
@@ -63,12 +64,47 @@ async def domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
     return problem(status, exc.code, exc.detail, errors)
 
 
-async def validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
+# What to fix, in the user's language: the UI shows `message` next to the field (Problem Details `errors`).
+_MESSAGES: dict[str, str] = {
+    "missing": "Заполните поле",
+    "greater_than_equal": "Значение должно быть не меньше {ge}",
+    "less_than_equal": "Значение должно быть не больше {le}",
+    "greater_than": "Значение должно быть больше {gt}",
+    "less_than": "Значение должно быть меньше {lt}",
+    "string_too_short": "Слишком короткое значение: минимум {min_length} симв.",
+    "string_too_long": "Слишком длинное значение: максимум {max_length} симв.",
+    "int_parsing": "Нужно целое число",
+    "int_type": "Нужно целое число",
+    "uuid_parsing": "Неверный идентификатор",
+    "enum": "Недопустимое значение",
+    "url_parsing": "Неверная ссылка",
+}
+# Field hints where a generic phrase would not say what to do: (path suffix, field) → message for any error.
+_FIELD_MESSAGES: dict[tuple[str, str], str] = {
+    ("/grade", "value"): "Выберите оценку от 1 до 5",
+}
+
+
+def _message(path: str, field: str, err: Mapping[str, Any]) -> str:
+    kind = str(err.get("type", ""))
+    hints = (text for (suffix, name), text in _FIELD_MESSAGES.items() if name == field and path.endswith(suffix))
+    template = next(hints, None) or _MESSAGES.get(kind)
+    if template is None:
+        return str(err.get("msg", ""))
+    try:
+        return template.format(**(err.get("ctx") or {}))
+    except KeyError, IndexError:
+        return str(err.get("msg", ""))
+
+
+async def validation_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
     errors = []
     for err in exc.errors():
-        loc = [str(part) for part in err.get("loc", ()) if part not in {"body", "query", "path"}]
-        errors.append({"field": ".".join(loc), "message": str(err.get("msg", "")), "code": str(err.get("type", ""))})
+        loc = [str(part) for part in err.get("loc", ()) if part not in {"body", "query", "path", "header"}]
+        field = ".".join(loc)
+        message = _message(request.url.path, field, err)
+        errors.append({"field": field, "message": message, "code": str(err.get("type", ""))})
     return problem(422, "validation.failed", "Ошибка в полях запроса", errors)
 
 

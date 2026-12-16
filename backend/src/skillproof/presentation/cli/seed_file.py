@@ -24,6 +24,10 @@ def _date(value: Any) -> date:
 
 def load_seed(path: Path) -> SeedData:
     raw: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return parse_seed(raw)
+
+
+def parse_seed(raw: dict[str, Any]) -> SeedData:
     return SeedData(
         institutes=[
             SeedInstitute(

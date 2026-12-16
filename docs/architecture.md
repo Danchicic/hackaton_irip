@@ -53,20 +53,27 @@ docs/
 backend/            код backend; CLAUDE.md
 agents/             код агентного сервиса; CLAUDE.md
 frontend/           код frontend; CLAUDE.md
-docker-compose.yml  вся система (появится на этапе 0 backend)
+detector/           детекторы ИИ-генерации (CodeBERT, ModernBERT), CPU
+sandbox/            образ изолированной среды local_docker (Docker-in-Docker)
+organizer-kit/      данные стенда организатора (seed.yaml) и учебные файлы (files/)
+docker-compose.yml  вся система; compose.dev.yaml — порты сервисов на 127.0.0.1 для разработки
+start.sh            запуск стенда одной командой
 ```
 
-## Запуск (dev)
+## Запуск
 
-Один `docker-compose.yml` в корне:
+Один `docker-compose.yml` в корне, поднимается командой `./start.sh` (корневой `README.md`): проверка окружения и настроек, сборка, миграции, засев, проверка реальной модели, изолированной среды и входа через прокси. Настройки и секреты — только корневой `.env` (шаблон `.env.example`); `backend/.env` и `agents/.env` используются лишь при запуске сервисов вне Docker. Образы Docker Hub тянутся через `mirror.gcr.io` и закреплены по digest. Наружу публикуется только Nginx; порты сервисов для тестов — `compose.dev.yaml` (только `127.0.0.1`).
 
 | Сервис | Назначение |
 |---|---|
-| `nginx` | Единственный публичный порт. `/` → `frontend`, `/api/` и `/api/ws` → `api` (с `Upgrade`/`Connection` для WebSocket и без буферизации), `/internal/` не проксируется. `client_max_body_size` ≥ лимита загрузки (20 МБ) |
+| `nginx` | Единственный публичный порт. `/` → `frontend`, `/api/` и `/api/ws` → `api` (с `Upgrade`/`Connection` для WebSocket и без буферизации), `/internal/` не проксируется, `/kit/` — учебные файлы `organizer-kit/files`. `client_max_body_size` ≥ лимита загрузки (20 МБ) |
 | `frontend` | Production-сборка Next.js (`docs/frontend/prd.md`, раздел 13) |
 | `api`, `worker`, `scheduler`, `migrate` | backend (`docs/backend/prd.md`, раздел 11) |
 | `postgres`, `redis`, `minio`, `minio-init` | Инфраструктура backend |
-| `agents`, `agents-worker`, `agents-postgres`, `qdrant` | Агентный сервис. Без него backend работает с `AGENT_CLIENT=fake` |
+| `agents`, `agents-worker`, `agents-migrate`, `agents-postgres`, `qdrant` | Агентный сервис. Без него backend работает с `AGENT_CLIENT=fake` |
+| `detector-code`, `detector-text` | Детекторы ИИ-генерации кода и русского текста на CPU. Веса скачиваются при первом старте в том `hf-cache` |
+| `sandbox-image` | Только сборка образа `skillproof-sandbox:local` для песочниц `local_docker` (git, curl, зеркало `mirror.gcr.io` у вложенного dockerd) |
+| `seed` | Одноразовая идемпотентная задача: учётные записи, задания и синтетические работы из `organizer-kit/seed.yaml` |
 
 Фронтенд в режиме разработки (`next dev`) ходит в API через тот же origin: в dev Nginx проксирует `/` на `next dev`, или Next проксирует `/api` через rewrites. Origin должен быть один, иначе refresh-cookie не будет отправляться.
 

@@ -21,7 +21,7 @@ import {
 } from "@/features/assignment-draft";
 import { apiDelete, apiPatch, apiPost, getErrorMessage, queryKeys } from "@/shared/api";
 import { routes } from "@/shared/config";
-import { applyApiErrors } from "@/shared/lib/form";
+import { applyApiErrors, useSubmitLock } from "@/shared/lib/form";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
@@ -53,7 +53,9 @@ export function BasicsStep({ draft }: { draft: AssignmentDraft | null }) {
     });
   };
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const lock = useSubmitLock();
+  // повторное нажатие до перерисовки не отправляет форму второй раз (скрытый дубль)
+  const onSubmit = lock(form.handleSubmit(async (values) => {
     try {
       const saved = await save(values);
       queryClient.setQueryData(queryKeys.teacher.assignmentDraft(saved.assignment_id), saved);
@@ -68,7 +70,7 @@ export function BasicsStep({ draft }: { draft: AssignmentDraft | null }) {
         messages: DRAFT_ERROR_MESSAGES,
       });
     }
-  });
+  }));
 
   const cancel = useMutation({
     mutationFn: async () => {

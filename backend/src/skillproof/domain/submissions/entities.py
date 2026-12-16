@@ -85,6 +85,8 @@ class SubmissionAttempt:
     archive_file_id: uuid.UUID | None = None
     file_id: uuid.UUID | None = None
     comment: str | None = None
+    # `Idempotency-Key` of the request that created the attempt: a retry of that request returns this attempt
+    idempotency_key: str | None = None
     id: uuid.UUID = field(default_factory=new_id)
     created_at: datetime | None = None
     updated_at: datetime | None = None

@@ -110,10 +110,44 @@ class HttpResponse(BaseModel):
     elapsed_ms: int
 
 
+class DeployResponse(BaseModel):
+    status: str
+    sandbox_id: uuid.UUID
+    attempt_id: uuid.UUID
+    attempt_number: int
+    version: str
+    services: list[str]
+    log_tail: str
+    duration_ms: int
+    reason: str | None = None
+
+
 def _token(authorization: str | None) -> str | None:
     if authorization and authorization.lower().startswith("bearer "):
         return authorization[7:].strip()
     return None
+
+
+@router.post("/{sandbox_id}/deploy")
+async def deploy(
+    sandbox_id: uuid.UUID,
+    gateway: FromDishka[SandboxGatewayService],
+    authorization: Authorization = None,
+    agent_run_id: AgentRunId = None,
+) -> DeployResponse:
+    """Launch the attempt's checked version from scratch (agent tool ``app_deploy``), also from a stopped sandbox."""
+    report = await gateway.deploy(_token(authorization), sandbox_id, agent_run_id)
+    return DeployResponse(
+        status=report.status,
+        sandbox_id=report.sandbox_id,
+        attempt_id=report.attempt_id,
+        attempt_number=report.attempt_number,
+        version=report.version,
+        services=report.services,
+        log_tail=report.log_tail,
+        duration_ms=report.duration_ms,
+        reason=report.reason,
+    )
 
 
 @router.post("/{sandbox_id}/exec")

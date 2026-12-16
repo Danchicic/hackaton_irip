@@ -22,7 +22,7 @@ import {
 } from "@/features/assignment-draft";
 import { ApiError, getErrorMessage } from "@/shared/api";
 import { routes } from "@/shared/config";
-import { applyApiErrors } from "@/shared/lib/form";
+import { applyApiErrors, useSubmitLock } from "@/shared/lib/form";
 import { formatCount, WORDS } from "@/shared/lib/plural";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
@@ -126,7 +126,9 @@ function EditForm({ draft, onLeave }: { draft: AssignmentDraft; onLeave: () => v
     router.push(href);
   };
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const lock = useSubmitLock();
+  // повторное нажатие до перерисовки не отправляет форму второй раз (скрытый дубль)
+  const onSubmit = lock(form.handleSubmit(async (values) => {
     try {
       await saveAndPublish(id, editToReplace(values, true));
       toast.success("Изменения опубликованы");
@@ -139,7 +141,7 @@ function EditForm({ draft, onLeave }: { draft: AssignmentDraft; onLeave: () => v
         messages: DRAFT_ERROR_MESSAGES,
       });
     }
-  });
+  }));
 
   const cancel = useMutation({
     mutationFn: () => discardDraft(id),

@@ -437,6 +437,7 @@ class AssignmentDraftService:
     def _mark_manual(self, requirement: Requirement) -> None:
         requirement.updated_by = UpdatedBy.TEACHER
         requirement.updated_at = self._clock.now()
+        requirement.sources = rules.without_stale_profile_note(requirement.sources)
         if not has_source(requirement.sources, RequirementSourceKind.MANUAL.value):
             requirement.sources = [*requirement.sources, dict(MANUAL_SOURCE)]
 

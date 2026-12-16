@@ -134,7 +134,9 @@ async def test_student_cannot_reach_other_submissions(client: httpx.AsyncClient,
     download = await client.get(f"/api/files/{world.file_id}/download", headers=world.s2)
     assert download.status_code == 403
     mine = await client.get(f"/api/files/{world.file_id}/download", headers=world.s1)
-    assert mine.status_code == 307
+    assert mine.status_code == 200
+    assert "attachment" in mine.headers["content-disposition"]
+    assert mine.content
 
 
 async def test_teacher_cannot_see_foreign_assignment(client: httpx.AsyncClient, world: World) -> None:

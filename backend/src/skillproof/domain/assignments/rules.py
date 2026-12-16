@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from skillproof.domain.assignments.entities import (
@@ -95,3 +96,20 @@ def compute_status(deadline_at: datetime, now: datetime, submitted: int, graded:
     if submitted > graded:
         return AssignmentStatus.REVIEWING
     return AssignmentStatus.DONE
+
+
+PROFILE_CAPTION_SEPARATOR = " Здесь: "
+
+
+def without_stale_profile_note(sources: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """After a manual edit the agent's «Здесь: …» note describes the old wording: keep only the general caption.
+
+    The profile source itself (kind, ref to the preference version) stays, so the contribution remains traceable.
+    """
+    result: list[dict[str, Any]] = []
+    for source in sources:
+        label = source.get("label")
+        if source.get("kind") == "profile" and isinstance(label, str) and PROFILE_CAPTION_SEPARATOR in label:
+            source = {**source, "label": label.split(PROFILE_CAPTION_SEPARATOR, 1)[0].rstrip()}
+        result.append(source)
+    return result

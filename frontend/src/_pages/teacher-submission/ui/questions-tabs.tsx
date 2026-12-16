@@ -228,21 +228,23 @@ function FeedbackTab({ submission }: { submission: TeacherSubmission }) {
  */
 export function QuestionsTabs({ submission }: { submission: TeacherSubmission }) {
   const submissionId = submission.id
+  const [tab, setTab] = useState("preliminary")
   return (
     <section aria-label="Вопросы и замечания" className="rounded-xl border border-border bg-card px-6 pt-2 pb-6">
-      <Tabs defaultValue="preliminary" className="gap-0">
+      {/* forceMount: правка вопроса не теряется, пока преподаватель смотрит соседнюю вкладку (замечание, код) */}
+      <Tabs value={tab} onValueChange={setTab} className="gap-0">
         <TabsList aria-label="Вопросы" className="flex-wrap gap-x-3">
           <TabsTrigger value="preliminary">Предварительные вопросы и ответы</TabsTrigger>
           <TabsTrigger value="individual">Вопросы по работе студента</TabsTrigger>
           <TabsTrigger value="feedback">Замечания студенту</TabsTrigger>
         </TabsList>
-        <TabsContent value="preliminary">
+        <TabsContent value="preliminary" forceMount hidden={tab !== "preliminary"}>
           <PreliminaryQuestions submissionId={submissionId} />
         </TabsContent>
-        <TabsContent value="individual">
+        <TabsContent value="individual" forceMount hidden={tab !== "individual"}>
           <IndividualQuestionsTab submissionId={submissionId} />
         </TabsContent>
-        <TabsContent value="feedback">
+        <TabsContent value="feedback" forceMount hidden={tab !== "feedback"}>
           <FeedbackTab submission={submission} />
         </TabsContent>
       </Tabs>

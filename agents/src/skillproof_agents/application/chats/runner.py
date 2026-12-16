@@ -169,6 +169,8 @@ class ChatRunner:
             ),
             list_memory=list_memory,
             search_memory=search_memory,
+            profile_lock=self._rt.profile_lock,
+            now=self._rt.clock.now,
         )
         graph = build_assignment_graph(deps, self._rt.checkpointer, self._rt.store)
         is_questions = isinstance(request, AssignmentQuestionsRequest)
@@ -220,6 +222,7 @@ class ChatRunner:
             "text": request.text,
             "submission_format": request.submission_format,
             "document": request.document.model_dump(mode="json") if request.document else None,
+            "sandbox_status": request.sandbox.status if request.sandbox else None,
             "requirements": [r.model_dump(mode="json") for r in request.requirements]
             if request.requirements
             else requirements,

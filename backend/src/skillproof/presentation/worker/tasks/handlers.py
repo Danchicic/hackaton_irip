@@ -6,6 +6,7 @@ import structlog
 from dishka.integrations.taskiq import FromDishka, inject
 
 from skillproof.application.agents.processor import AgentRequestProcessor
+from skillproof.application.detection.service import AiDetectionService
 from skillproof.application.files.service import FileService
 from skillproof.application.memory.profile import ProfileService
 from skillproof.application.pipeline.reaper import SandboxReaper
@@ -64,3 +65,16 @@ async def reap_orphan_files(files: FromDishka[FileService]) -> None:
     removed = await files.reap_orphans()
     if removed:
         logger.info("orphan_files_reaped", count=removed)
+
+
+@inject(patch_module=True)
+async def detect_ai_generation(attempt_id: str, detection: FromDishka[AiDetectionService]) -> None:
+    """Separate from the review: deploy, tests, questions and feedback never wait for it."""
+    await detection.run(uuid.UUID(attempt_id))
+
+
+@inject(patch_module=True)
+async def sweep_ai_detections(detection: FromDishka[AiDetectionService]) -> None:
+    queued = await detection.sweep()
+    if queued:
+        logger.info("ai_detections_requeued", count=queued)

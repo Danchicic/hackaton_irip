@@ -518,7 +518,7 @@ def inspect_bytes(data: bytes, content_type: str) -> DocumentInspection:
         pages = len(re.findall(rb"/Type\s*/Page(?!s)", data)) or None
         strings = re.findall(rb"\(([^()\\]{2,})\)\s*Tj", data)
         text = " ".join(s.decode("latin-1", errors="ignore") for s in strings)
-        return DocumentInspection(page_count=pages, text=text[:200_000])
+        return DocumentInspection(page_count=pages, text=text[:200_000], text_truncated=len(text) > 200_000)
     if data[:2] == b"PK":
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
@@ -527,6 +527,10 @@ def inspect_bytes(data: bytes, content_type: str) -> DocumentInspection:
             return DocumentInspection(page_count=None, text="")
         text = re.sub(r"<[^>]+>", " ", xml.replace("</w:p>", "\n"))
         text = re.sub(r"[ \t]+", " ", text)
-        return DocumentInspection(page_count=max(1, len(text.split()) // 300 + 1), text=text[:200_000])
+        return DocumentInspection(
+            page_count=max(1, len(text.split()) // 300 + 1), text=text[:200_000], text_truncated=len(text) > 200_000
+        )
     text = data.decode("utf-8", errors="ignore")
-    return DocumentInspection(page_count=max(1, len(text.splitlines()) // 50 + 1), text=text[:200_000])
+    return DocumentInspection(
+        page_count=max(1, len(text.splitlines()) // 50 + 1), text=text[:200_000], text_truncated=len(text) > 200_000
+    )

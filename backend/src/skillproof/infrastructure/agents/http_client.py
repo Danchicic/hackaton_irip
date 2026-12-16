@@ -278,7 +278,10 @@ class HttpAgentClient(AgentClient):
             timeout=self._inspect_timeout,
         )
         return DocumentInspection(
-            page_count=data.get("page_count"), text=str(data.get("text") or ""), outline=list(data.get("outline") or [])
+            page_count=data.get("page_count"),
+            text=str(data.get("text") or ""),
+            outline=list(data.get("outline") or []),
+            text_truncated=bool(data.get("text_truncated")),
         )
 
 

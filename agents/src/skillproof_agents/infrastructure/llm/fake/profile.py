@@ -48,4 +48,5 @@ def _obs(turn: dict[str, Any], requirement_ids: list[str], signal: str, match: s
         "message_ids": [turn["message_id"]],
         "requirement_ids": requirement_ids,
         "matches_preference_id": match,
+        "requires_state_change": True,
     }

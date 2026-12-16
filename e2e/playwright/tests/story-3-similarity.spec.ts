@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { Api } from "../support/api";
 import { FIXTURES, storiesRun } from "../support/env";
+import { storyClock } from "../support/run";
 import { evidence, login } from "../support/ui";
 
 /**
@@ -10,6 +11,7 @@ import { evidence, login } from "../support/ui";
  */
 test("similarity finds a renamed copy and shows fragments without accusing", async ({ page }) => {
   const m = storiesRun();
+  const clock = storyClock("story-3");
   const zips = path.join(FIXTURES, "zips");
   const t = await Api.as(m.teacher);
   const aid = await t.publishedAssignment({
@@ -25,6 +27,21 @@ test("similarity finds a renamed copy and shows fragments without accusing", asy
     students.push(s);
   }
   for (const s of students) await s.waitChecked(aid);
+  clock.lap("three submissions checked");
+  // What the comparison must not change: the students' state, rights and (absent) grades.
+  const snapshot = async () =>
+    Promise.all(
+      students.map(async (s) => {
+        const sub = await s.get(`/api/student/assignments/${aid}/submission`);
+        return { status: sub.status, grade: sub.grade, can_resubmit: sub.can_resubmit, attempts: sub.attempts.length };
+      }),
+    );
+  const before = await snapshot();
+  const sids = {
+    s3a: await t.submissionId(aid, m.students.s3a),
+    s3b: await t.submissionId(aid, m.students.s3b),
+    s3c: await t.submissionId(aid, m.students.s3c),
+  };
 
   await login(page, m.teacher);
   await page.goto(`/teacher/assignments/${aid}`);
@@ -50,7 +67,26 @@ test("similarity finds a renamed copy and shows fragments without accusing", asy
   expect(result.compared).toBe(3);
   await expect(panel.getByRole("listitem")).toHaveCount(1);
   await expect(panel).not.toContainText("S3C");
+  type Side = { submission_id: string };
+  type Pair = { a: Side; b: Side; level: string; fragments: { a: { path: string; start: number; end: number }; b: { path: string } }[] };
+  const pairs = result.pairs as Pair[];
+  const paired = (p: Pair) => [p.a.submission_id, p.b.submission_id].sort().join();
+  expect(pairs.filter((p) => p.level !== "low").map(paired)).toEqual([[sids.s3a, sids.s3b].sort().join()]);
+  for (const p of pairs.filter((x) => x.level !== "low")) {
+    expect([p.a.submission_id, p.b.submission_id]).not.toContain(sids.s3c);
+    // Only the students' own code matched, the template lines (1–4 of solution.py, main.py, README) did not.
+    for (const f of p.fragments) {
+      expect(f.a.path).toBe("solution.py");
+      expect(f.a.end).toBeGreaterThan(4);
+    }
+  }
+  // Rights and grades are unchanged by the comparison; nobody got a grade or lost the right to resubmit.
+  expect(await snapshot()).toEqual(before);
+  for (const sid of Object.values(sids)) expect((await t.get(`/api/teacher/submissions/${sid}`)).grade).toBeNull();
+  clock.lap("similarity checked");
   const student = await Api.as(m.students.s3a);
   const raw = JSON.stringify(await student.get(`/api/student/assignments/${aid}/submission`));
   expect(raw).not.toMatch(/"percent"|"pairs"|"fragments"|"template_excluded"|S3B/);
+  expect(await student.status(`/api/teacher/assignments/${aid}/similarity`)).toBe(403);
+  clock.total();
 });

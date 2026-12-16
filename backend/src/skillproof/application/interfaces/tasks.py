@@ -10,6 +10,8 @@ SYNC_MEMORY_RULES = "sync_memory_rules"
 INSPECT_FILE = "inspect_file"
 REAP_SANDBOXES = "reap_sandboxes"
 REAP_ORPHAN_FILES = "reap_orphan_files"
+DETECT_AI_GENERATION = "detect_ai_generation"
+SWEEP_AI_DETECTIONS = "sweep_ai_detections"
 
 
 class TaskQueue(ABC):

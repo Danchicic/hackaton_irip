@@ -1,3 +1,4 @@
+import { aiGenerationSummary } from "@/entities/ai-detection";
 import type { ApiSchema } from "@/shared/api";
 
 export type TeacherSubmission = ApiSchema<"TeacherSubmission">;
@@ -27,12 +28,13 @@ export function similarityMetric(metrics: TeacherSubmission["metrics"]): MetricV
   return { label: "Дубликат", value: `${percent} %`, ...view };
 }
 
-/** ИИ-генерация исключена из первой версии: карточка остаётся, значение «—» (`docs/design/README.md`). */
+/**
+ * Вероятность ИИ-генерации: процент или состояние расчёта. Порогов нет, поэтому тон всегда нейтральный
+ * (в макете «Умеренная» — отличие в `docs/design/README.md`). Подробности — блок `AiDetectionCard`.
+ */
 export function aiGenerationMetric(metrics: TeacherSubmission["metrics"]): MetricView {
-  const percent = metrics.ai_generation_percent;
-  return percent === null
-    ? { label: "Вероятность ИИ-генерации", value: "—", caption: "Не оценивается", tone: "neutral" }
-    : { label: "Вероятность ИИ-генерации", value: `${percent} %`, caption: "", tone: "neutral" };
+  const { value, caption } = aiGenerationSummary(metrics.ai_generation_status, metrics.ai_generation_percent);
+  return { label: "Вероятность ИИ-генерации", value, caption, tone: "neutral" };
 }
 
 function failedCaption(count: number): string {

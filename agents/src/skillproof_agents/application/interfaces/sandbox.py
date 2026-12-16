@@ -64,6 +64,20 @@ class HttpResult:
     elapsed_ms: int | None = None
 
 
+@dataclass(slots=True)
+class DeployResult:
+    """Launch of the selected attempt's version from its stored snapshot (gateway ``POST /deploy``)."""
+
+    status: str  # deployed | failed
+    attempt_id: str
+    attempt_number: int
+    version: str
+    services: list[str] = field(default_factory=list)
+    log_tail: str = ""
+    duration_ms: int | None = None
+    reason: str | None = None
+
+
 class SandboxClient(ABC):
     @property
     @abstractmethod
@@ -100,6 +114,10 @@ class SandboxClient(ABC):
 
     @abstractmethod
     async def logs(self, *, tail: int) -> str: ...
+
+    @abstractmethod
+    async def deploy(self) -> DeployResult:
+        """Launch the attempt's checked version from scratch; works on a stopped sandbox too."""
 
 
 class SandboxClientFactory(ABC):

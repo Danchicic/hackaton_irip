@@ -6,6 +6,7 @@ from sqlalchemy.orm import registry
 from skillproof.domain.academic.entities import Course, Discipline, Group, Institute, Semester, TeachingLoad
 from skillproof.domain.assignments.entities import Assignment, AssignmentVersion, CheckScenario, Question, Requirement
 from skillproof.domain.common.files import StoredFile
+from skillproof.domain.detection.entities import AiDetection
 from skillproof.domain.identity.entities import RefreshToken, User
 from skillproof.domain.reviews.entities import (
     AgentChat,
@@ -56,6 +57,7 @@ _MAPPING: list[tuple[type, sa.Table]] = [
     (StudentFeedbackItem, t.student_feedback_items),
     (Grade, t.grades),
     (SimilarityResult, t.similarity_results),
+    (AiDetection, t.ai_detections),
 ]
 _mapped = False
 

@@ -33,6 +33,7 @@ from skillproof_agents.application.graphs.review.schemas import (
 )
 from skillproof_agents.application.interfaces.documents import DocumentError
 from skillproof_agents.application.interfaces.sandbox import SandboxClient
+from skillproof_agents.application.reviews.question_binding import QUESTIONS_INSTRUCTION, bind_to_code
 from skillproof_agents.application.reviews.result import build_review_result, feedback_violations
 from skillproof_agents.application.tools.app import SECRET_FIELDS_NOTE
 from skillproof_agents.application.tools.base import ToolContext, WorkspaceChanges
@@ -251,11 +252,12 @@ def build_review_graph(
         emitter.step("check_scenario", "started", f"Сценарий проверки: {base['title'][:120]}")
         ctx = await tool_context(request)
         executor = executor_for(ctx, request, "check_scenario")
+        hint = synthetic_data_hint(f"{deps.run_id}:scenario:{scenario_id}")
         payload = {
             "task": "run_scenario",
-            "scenario": scenario,
+            "scenario": with_fresh_emails(scenario, hint["suffix"]),
             "survey": task["survey"],
-            "synthetic_data": synthetic_data_hint(f"{deps.run_id}:scenario:{scenario_id}"),
+            "synthetic_data": hint,
         }
         loop = await run_tool_loop(
             deps.model,
@@ -525,17 +527,18 @@ def build_review_graph(
 
     async def questions(state: ReviewState) -> ReviewState:
         evidence = {str(e.id): e for e in await deps.journal.list_evidence([deps.run_id])}
+        requirements = _requirements_view(state, evidence)
         payload = {
             "task": "individual_questions",
             "count": deps.questions_count,
             "submission_format": state["request"]["submission_format"],
-            "requirements": _requirements_view(state, evidence),
+            "requirements": requirements,
         }
         try:
             out = await invoke_structured(
                 deps.model,
                 IndividualQuestionsOut,
-                [system, context_message(payload)],
+                [system, context_message(payload, QUESTIONS_INSTRUCTION)],
                 method=deps.structured_method,
                 validate=lambda o: (
                     []
@@ -544,7 +547,7 @@ def build_review_graph(
                 ),
                 usage=deps.usage,
             )
-            items = [q.model_dump() for q in out.questions[: deps.questions_count + 2]]
+            items = bind_to_code([q.model_dump() for q in out.questions[: deps.questions_count + 2]], requirements)
             emitter.step("questions", "finished", f"Индивидуальных вопросов: {len(items)}")
             return {"questions": items}
         except StructuredOutputError:
@@ -584,6 +587,14 @@ def build_review_graph(
             items = []
         # Items that still break the rules are dropped rather than shown to the student.
         safe = [i for i in items if not feedback_violations([i], target_ids, reference_answers)]
+        covered = {i["requirement_id"] for i in safe}
+        for target in targets:
+            if target["requirement_id"] not in covered:
+                # A confirmed violation must not vanish because the model's wording was refused: the student gets
+                # a plain remark naming the requirement; the place in the code comes from the check's evidence.
+                safe.append(
+                    fallback_remark(target["requirement_id"], _requirement_text(state, target), reference_answers)
+                )
         emitter.step("feedback", "finished", f"Замечаний студенту: {len(safe)}")
         return {"feedback": safe}
 
@@ -677,6 +688,29 @@ def synthetic_data_hint(scope: str) -> dict[str, str]:
     }
 
 
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def with_fresh_emails(scenario: dict[str, Any], tag: str) -> dict[str, Any]:
+    """An approved scenario keeps the email it was recorded with, but that address may already exist in the app
+    (the requirement checks of the same run register users too), and a "new" email then answers 409 instead of
+    201. Each distinct address becomes a fresh one for this run, the same one in every step, so "the same email"
+    in a later step still refers to it."""
+    mapping: dict[str, str] = {}
+
+    def fresh(match: re.Match[str]) -> str:
+        return mapping.setdefault(match.group(0).lower(), f"user-{tag}-s{len(mapping) + 1}@example.test")
+
+    def rewrite(value: Any) -> Any:
+        if isinstance(value, str):
+            return _EMAIL.sub(fresh, value)
+        if isinstance(value, list):
+            return [rewrite(v) for v in value]
+        return value
+
+    return {k: rewrite(v) if k in ("conditions", "steps", "expected") else v for k, v in scenario.items()}
+
+
 _SECRET_WORDS = re.compile(
     r"парол|password|хеш|hash|токен|token|секрет|secret|ключ|key|credential|учётн|учетн|персональн",
     re.IGNORECASE,
@@ -704,7 +738,16 @@ def _scenario_results(state: ReviewState, valid_evidence: set[str]) -> list[dict
             "explanation": f"{TOOL_FAILURE_PREFIX}: сценарий не выполнился",
             "evidence_ids": [],
         }
-        results.append({**raw, "evidence_ids": [e for e in raw["evidence_ids"] if e in valid_evidence]})
+        evidence_ids = [e for e in raw["evidence_ids"] if e in valid_evidence]
+        if raw["status"] != "not_checked" and not evidence_ids:
+            # A scenario result is a fact of a run: without its evidence (e.g. dropped from the report) neither
+            # "passed" nor "failed" stands, the title alone never counts as a success.
+            raw = {
+                **raw,
+                "status": "not_checked",
+                "explanation": f"Нет подтверждений запуска сценария. {raw.get('explanation') or ''}".strip(),
+            }
+        results.append({**raw, "evidence_ids": evidence_ids})
     return results
 
 
@@ -716,6 +759,20 @@ def _plain_summary(reply: str) -> str:
     """
     text = reply.strip()
     return "" if text.startswith(("{", "[", "```")) else text
+
+
+def _requirement_text(state: ReviewState, verdict: dict[str, Any]) -> str:
+    wanted = str(verdict["requirement_id"])
+    return next((r["text"] for r in state["request"]["requirements"] if str(r["id"]) == wanted), "")
+
+
+def fallback_remark(requirement_id: str, text: str, reference_answers: list[str]) -> dict[str, str]:
+    """A remark without the model's wording: the requirement and what to do, never code or a reference answer."""
+    named = f"Работа не выполняет требование «{text.strip().rstrip('.')}». " if text.strip() else ""
+    item = {"requirement_id": requirement_id, "text": f"{named}Найдите место по ссылке на код и исправьте его."}
+    if feedback_violations([item], {requirement_id}, reference_answers):
+        item["text"] = "Работа не выполняет одно из требований задания. Найдите место по ссылке на код и исправьте его."
+    return item
 
 
 def _requirements_view(state: ReviewState, evidence: dict[str, Any]) -> list[dict[str, Any]]:

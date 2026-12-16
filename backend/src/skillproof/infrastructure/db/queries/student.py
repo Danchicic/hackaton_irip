@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,8 +27,10 @@ from skillproof.application.interfaces.clock import Clock
 from skillproof.application.interfaces.queries import StudentQueries
 from skillproof.config import Settings
 from skillproof.domain.assignments import rules as assignment_rules
-from skillproof.domain.assignments.entities import QuestionKind
+from skillproof.domain.assignments.entities import FeedbackMode, QuestionKind
 from skillproof.domain.common.errors import NotFoundError
+from skillproof.domain.reviews import rules as review_rules
+from skillproof.domain.reviews.entities import RequirementResultStatus
 from skillproof.domain.submissions import rules
 from skillproof.domain.submissions.entities import AttemptStatus, PipelineRunStatus
 from skillproof.infrastructure.db import tables as t
@@ -329,6 +331,27 @@ class SqlStudentQueries(StudentQueries):
             for x in await self._session.execute(select(t.grades).where(gr.attempt_id.in_([a.id for a in attempts])))
         }
         grade_row = grades.get(current.id)
+        rr, rres = t.review_runs.c, t.requirement_results.c
+        review = (
+            await self._session.execute(
+                select(rr.id, rr.status).where(rr.attempt_id == current.id).order_by(rr.number.desc()).limit(1)
+            )
+        ).first()
+        not_checked = 0
+        if review is not None:
+            not_checked = int(
+                await self._session.scalar(
+                    select(func.count()).where(
+                        rres.review_run_id == review.id, rres.status == RequirementResultStatus.NOT_CHECKED
+                    )
+                )
+                or 0
+            )
+        notice = review_rules.autocheck_notice(
+            review.status if review is not None else None,
+            not_checked,
+            auto_feedback=version.feedback_mode is FeedbackMode.AUTO,
+        )
         return StudentSubmissionDTO(
             id=submission_id,
             assignment_id=assignment_id,
@@ -363,4 +386,5 @@ class SqlStudentQueries(StudentQueries):
                 for a in attempts
             ],
             can_resubmit=current.status is not AttemptStatus.DEPLOYING,
+            autocheck_notice=notice,
         )

@@ -156,3 +156,7 @@ class StudentSubmission(Schema):
     grade: StudentGrade | None
     attempts: list[StudentAttemptBrief]
     can_resubmit: bool
+    autocheck_notice: str | None = Field(
+        default=None,
+        description="Технический сбой автопроверки и следующий шаг; это не замечание к работе (история 2)",
+    )

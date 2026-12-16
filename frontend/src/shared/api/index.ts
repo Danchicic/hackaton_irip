@@ -2,6 +2,7 @@ export { http, refreshAccessToken } from "./client";
 export {
   useSessionStore,
   subscribeToAccessToken,
+  subscribeToUserChange,
   type SessionStatus,
 } from "./session-store";
 export {

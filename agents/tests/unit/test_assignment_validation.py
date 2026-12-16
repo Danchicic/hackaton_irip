@@ -1,6 +1,10 @@
 from skillproof_agents.application.dto import AssignmentDraft, DraftRequirement, RequirementSource
 from skillproof_agents.application.graphs.assignment.schemas import AssignmentProposal, QuestionOut, RequirementOp
-from skillproof_agents.application.graphs.assignment.validation import ValidationContext, validate_proposal
+from skillproof_agents.application.graphs.assignment.validation import (
+    ValidationContext,
+    normalize_proposal,
+    validate_proposal,
+)
 
 MANUAL = DraftRequirement(
     id="req-2",
@@ -152,3 +156,80 @@ def test_update_at_teacher_request_keeps_sources_and_records_the_message() -> No
     assert replaced.requirement_ops[0].sources[-1].label.startswith("Чат: «")
     # Sources carried over from earlier turns are not re-validated against this turn.
     assert validate_proposal(proposal, context) == []
+
+
+def test_profile_caption_explains_the_application_even_when_the_model_omits_it() -> None:
+    ref = "preference:p1@2"
+    proposal = AssignmentProposal(
+        message="ok",
+        requirement_ops=[
+            RequirementOp(
+                op="add",
+                text="Повторная регистрация с тем же email возвращает 409",
+                check_hint="Сравнить список пользователей до и после отказа.",
+                sources=[{"kind": "profile", "ref": ref}],
+            ),
+            RequirementOp(
+                op="add",
+                text="Отказ в записи не меняет список участников",
+                sources=[{"kind": "profile", "ref": ref, "label": "сравнить участников до и после"}],
+            ),
+        ],
+    )
+    context = ctx("Сформируй требования", memory_enabled=True, preferences={ref: ("Проверять сохранность данных", 2)})
+    first, second = (op.sources[0].label for op in normalize_proposal(proposal, context).requirement_ops)
+    assert first == (
+        "Ваш подход, подтверждённый в 2 заданиях: Проверять сохранность данных."
+        " Здесь: Сравнить список пользователей до и после отказа"
+    )
+    assert second is not None and second.endswith(" Здесь: сравнить участников до и после")
+
+
+def test_offered_preference_must_be_applied_or_skipped_with_a_reason() -> None:
+    ref = "preference:p1@2"
+    context = ctx("Сформируй требования", memory_enabled=True, preferences={ref: ("Проверять сохранность данных", 2)})
+    add = RequirementOp(op="add", text="Запись возвращает 201", sources=[{"kind": "methodology", "ref": "s1"}])
+    forgotten = AssignmentProposal(message="ok", requirement_ops=[add])
+    assert any("Предпочтение preference:p1@2" in e for e in validate_proposal(forgotten, context))
+
+    applied = AssignmentProposal(
+        message="ok",
+        requirement_ops=[
+            RequirementOp(op="add", text="Отказ не меняет список", sources=[{"kind": "profile", "ref": ref}])
+        ],
+    )
+    assert validate_proposal(applied, context) == []
+
+    skipped = forgotten.model_copy(update={"skipped_preferences": [{"ref": ref, "reason": "нет операции отказа"}]})
+    assert validate_proposal(AssignmentProposal.model_validate(skipped.model_dump()), context) == []
+
+    # A reply without requirement changes (e.g. an answer to a question) is not forced to apply it.
+    assert validate_proposal(AssignmentProposal(message="ответ"), context) == []
+
+
+def test_preference_matched_to_an_operation_and_a_check_cannot_be_skipped() -> None:
+    ref = "preference:p1@2"
+    context = ctx(
+        "Сформируй требования",
+        memory_enabled=True,
+        preferences={ref: ("Проверять сохранность данных после отказа", 2)},
+        applicable_preferences={ref},
+    )
+    add = RequirementOp(op="add", text="Запись возвращает 201", sources=[{"kind": "methodology", "ref": "s1"}])
+    skipped = AssignmentProposal.model_validate(
+        {
+            "message": "ok",
+            "requirement_ops": [add.model_dump()],
+            "skipped_preferences": [{"ref": ref, "reason": "не нужно"}],
+        }
+    )
+    errors = validate_proposal(skipped, context)
+    assert any("подходит к этому заданию" in e for e in errors)
+
+    applied = AssignmentProposal(
+        message="ok",
+        requirement_ops=[
+            RequirementOp(op="add", text="Отказ не меняет список", sources=[{"kind": "profile", "ref": ref}])
+        ],
+    )
+    assert validate_proposal(applied, context) == []

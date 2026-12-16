@@ -41,11 +41,11 @@ export function describeSandbox(
     case "deployed":
       return { tone: "success", text: "Виртуальная машина запущена · репозиторий развёрнут" }
     case "stopped":
-      return { tone: "neutral", text: "Виртуальная машина остановлена · запустится при следующем сообщении" }
+      return { tone: "neutral", text: "Виртуальная машина остановлена · агент запустит работу по вашей просьбе" }
     case "failed":
       return { tone: "danger", text: "Не удалось запустить виртуальную машину" }
     default:
-      return { tone: "neutral", text: "Виртуальная машина запустится при первом сообщении" }
+      return { tone: "neutral", text: "Работа не запущена · агент запустит её по вашей просьбе" }
   }
 }
 

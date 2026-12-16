@@ -28,8 +28,20 @@ export default defineConfig({
   projects: [
     {
       name: "chrome",
+      testIgnore: /ui-mobile\.spec\.ts/,
       // The locally installed Chrome; `npx playwright install chromium` and dropping `channel` works too.
       use: { ...devices["Desktop Chrome"], channel: process.env.E2E_CHANNEL ?? "chrome", viewport: { width: 1440, height: 900 } },
+    },
+    {
+      // Narrow screen: EMULATION of an iPhone 13 in Chrome (390×844, touch, mobile UA), not a physical device.
+      name: "mobile-chrome",
+      testMatch: /ui-mobile\.spec\.ts/,
+      use: {
+        ...devices["iPhone 13"],
+        browserName: "chromium",
+        channel: process.env.E2E_CHANNEL ?? "chrome",
+        viewport: { width: 390, height: 844 },
+      },
     },
   ],
 });

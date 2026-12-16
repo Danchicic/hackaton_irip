@@ -89,3 +89,18 @@ export function useUpdateIndividualQuestion(submissionId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.teacher.submissionIndividualQuestions(submissionId) }),
   });
 }
+
+/** Повтор расчёта вероятности ИИ-генерации по сохранённому входу: `202`, итог — событие `ai_detection.updated`. */
+export function useRerunAiDetection(submissionId: string, assignmentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiPost("/api/teacher/submissions/{submission_id}/ai-detection/rerun", { path: { submission_id: submissionId } }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.teacher.submission(submissionId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.teacher.assignment(assignmentId) }),
+      ]);
+    },
+  });
+}

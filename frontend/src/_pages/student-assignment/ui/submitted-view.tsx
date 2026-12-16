@@ -9,6 +9,7 @@ import { useTimeZone } from "@/shared/auth";
 import { routes } from "@/shared/config";
 import { formatDateTime, formatDayMonth } from "@/shared/lib/date";
 import { channels, useChannel } from "@/shared/ws";
+import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { BackButton } from "@/shared/ui/back-button";
 import { PageHeader } from "@/shared/ui/page";
 import { QueryState } from "@/shared/ui/states";
@@ -55,6 +56,12 @@ function SubmittedContent({ assignment, submission }: { assignment: Assignment; 
       />
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
+          {submission.autocheck_notice && (
+            <Alert>
+              <AlertTitle>Автопроверка: технический сбой</AlertTitle>
+              <AlertDescription>{submission.autocheck_notice}</AlertDescription>
+            </Alert>
+          )}
           {submission.pipeline && (
             <PipelineCard assignmentId={assignment.id} pipeline={submission.pipeline} liveLog={liveLog} />
           )}

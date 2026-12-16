@@ -110,6 +110,8 @@ class TeacherReviewService:
         await notify_submission(self._events, submission, "feedback.updated", row_changed=False)
 
     async def generate_questions(self, teacher_id: uuid.UUID, submission_id: uuid.UUID) -> uuid.UUID:
+        """Start one generation. While it runs, a repeated press returns the same request instead of a duplicate."""
+        await self._uow.lock(f"individual_questions:{submission_id}")
         _, _, attempt = await load_teacher_submission(self._uow, teacher_id, submission_id)
         review = await self._uow.review_runs.latest_for_attempt(attempt.id)
         if (
@@ -118,6 +120,9 @@ class TeacherReviewService:
             or review.status not in {RunStatus.COMPLETED, RunStatus.PARTIAL}
         ):
             raise ConflictError("review.not_completed", "Сначала дождитесь отчёта проверки")
+        active = await self._uow.agent_requests.active_for_attempt(attempt.id, AgentRequestKind.INDIVIDUAL_QUESTIONS)
+        if active is not None:
+            return active.id
         request_id = new_id()
         request = AgentRequest(
             id=request_id,
@@ -134,6 +139,8 @@ class TeacherReviewService:
 
     async def grade(self, teacher_id: uuid.UUID, submission_id: uuid.UUID, value: int, comment: str | None) -> Grade:
         validate_grade(value)
+        # a double click or a retry saves one grade instead of racing on the unique `attempt_id`
+        await self._uow.lock(f"grade:{submission_id}")
         submission, _, attempt = await load_teacher_submission(self._uow, teacher_id, submission_id)
         if attempt.status is AttemptStatus.DEPLOYING:
             raise ConflictError("grade.attempt_deploying", "Работа ещё разворачивается")
@@ -151,6 +158,7 @@ class TeacherReviewService:
         return grade
 
     async def rerun_review(self, teacher_id: uuid.UUID, submission_id: uuid.UUID) -> ReviewRun:
+        await self._uow.lock(f"review:{submission_id}")
         submission, _, attempt = await load_teacher_submission(self._uow, teacher_id, submission_id)
         if attempt.status in {AttemptStatus.DEPLOYING, AttemptStatus.DEPLOY_FAILED}:
             raise ConflictError("review.not_available", "Работа не развёрнута")

@@ -20,7 +20,7 @@ export function requirementsCell(row: SubmissionRow): RequirementsCell {
   return { kind: "text", label: "—" };
 }
 
-/** Процент сигнала («12 %»); высокий уровень дубликата — красный бейдж. ИИ-генерация в v1 — «—». */
+/** Процент дубликата («12 %»); высокий уровень — красный бейдж. ИИ-генерация — `AiGenerationCell`. */
 export function percentLabel(value: number | null): string {
   return value === null ? "—" : `${value} %`;
 }

@@ -41,6 +41,8 @@ export type AgentChatProps = {
   composerFooter?: React.ReactNode
   /** Дополнение к ответу ассистента из истории (например, «Утвердить сценарий» по `message.draft`). */
   renderMessageFooter?: (message: ChatMessage) => React.ReactNode
+  /** Открыть файл подтверждения (`app/server.py:40-52`) в коде проверенной версии: ссылки в ответах агента. */
+  onOpenFile?: (ref: string) => void
   /** Все события канала `chat:{chat_id}`. */
   onEvent?: (event: WsEvent) => void
   /** `draft.updated`: перечитайте черновик задания. */
@@ -80,6 +82,7 @@ export function AgentChat({
   emptyState,
   composerFooter,
   renderMessageFooter,
+  onOpenFile,
   onEvent,
   onDraftUpdated,
   onRunFinished,
@@ -168,7 +171,7 @@ export function AgentChat({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-auto min-h-9 py-1.5 text-left whitespace-normal"
+                    className="h-auto min-h-9 max-w-full py-1.5 text-left whitespace-normal"
                     disabled={sendDisabled}
                     onClick={() => chat.send(text)}
                   >
@@ -190,6 +193,7 @@ export function AgentChat({
                   message={message}
                   variant={variant}
                   footer={renderMessageFooter?.(message)}
+                  onOpenFile={onOpenFile}
                 />
               )
             }
@@ -202,7 +206,7 @@ export function AgentChat({
                 {turn.phase === "send_failed" ? (
                   <SendFailedNote message={turn.error?.message ?? ""} onRetry={() => chat.retry(turn.key)} />
                 ) : (
-                  <LiveAssistantTurn turn={turn} variant={variant} />
+                  <LiveAssistantTurn turn={turn} variant={variant} onOpenFile={onOpenFile} />
                 )}
               </div>
             )

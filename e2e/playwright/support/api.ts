@@ -3,7 +3,8 @@ import path from "node:path";
 import { type APIRequestContext, request } from "@playwright/test";
 
 const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:8080";
-export const PASSWORD = "e2e-Pass-2026";
+/** Set by global-setup for this invocation (fresh per run, stored in the gitignored run file). */
+export const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -23,8 +24,8 @@ export class Api {
     return new Api(await request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { Authorization: `Bearer ${token}` } }));
   }
 
-  async raw(method: "GET" | "POST" | "PATCH" | "DELETE", url: string, data?: unknown) {
-    return this.ctx.fetch(url, { method, data });
+  async raw(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, data?: unknown, headers?: Record<string, string>) {
+    return this.ctx.fetch(url, { method, data, headers });
   }
 
   async get<T = Json>(url: string, params?: Record<string, string>): Promise<T> {
@@ -37,6 +38,12 @@ export class Api {
     const res = await this.ctx.post(url, { data });
     if (!res.ok()) throw new Error(`POST ${url}: ${res.status()} ${await res.text()}`);
     return (res.status() === 204 ? undefined : await res.json()) as T;
+  }
+
+  async put<T = Json>(url: string, data: unknown): Promise<T> {
+    const res = await this.ctx.put(url, { data });
+    if (!res.ok()) throw new Error(`PUT ${url}: ${res.status()} ${await res.text()}`);
+    return (await res.json()) as T;
   }
 
   async patch<T = Json>(url: string, data: unknown): Promise<T> {
@@ -66,8 +73,10 @@ export class Api {
     discipline: string;
     criteria: string[];
     feedbackMode?: "auto" | "manual";
+    submissionFormat?: "archive" | "file" | "github";
     methodology?: string;
     template?: string;
+    questions?: { kind: "open"; text: string; reference_answer?: string }[];
   }): Promise<string> {
     const d = await this.discipline(opts.discipline);
     const body: Json = {
@@ -75,15 +84,21 @@ export class Api {
       discipline_id: d.id,
       group_id: d.groupId,
       deadline_date: "2026-12-30",
-      submission_format: "archive",
+      submission_format: opts.submissionFormat ?? "archive",
       feedback_mode: opts.feedbackMode ?? "auto",
     };
     if (opts.methodology) body.methodology_file_id = (await this.upload("methodology", opts.methodology)).id;
     if (opts.template) body.template_file_id = (await this.upload("template", opts.template)).id;
     const { assignment_id: id } = await this.post<{ assignment_id: string }>("/api/teacher/assignments", body);
     for (const text of opts.criteria) await this.post(`/api/teacher/assignments/${id}/draft/requirements`, { text });
+    for (const q of opts.questions ?? []) await this.post(`/api/teacher/assignments/${id}/draft/questions`, q);
     await this.post(`/api/teacher/assignments/${id}/publish`);
     return id;
+  }
+
+  /** Status code of a request that must be refused (access checks). */
+  async status(url: string): Promise<number> {
+    return (await this.ctx.get(url)).status();
   }
 
   async submitZip(assignmentId: string, zip: string): Promise<void> {
@@ -101,7 +116,9 @@ export class Api {
 
   async submissionId(assignmentId: string, studentLogin?: string): Promise<string> {
     const rows = (await this.get(`/api/teacher/assignments/${assignmentId}/submissions`)).items as Json[];
-    const row = rows.find((r) => r.submission_id && (!studentLogin || JSON.stringify(r.student).includes(studentLogin.split("_")[1].toUpperCase())));
+    // "Студент S2" must not match "Студент S2F": the key is followed by a non-alphanumeric character.
+    const key = studentLogin ? new RegExp(`Студент ${studentLogin.split("_")[1].toUpperCase()}(?![A-Z0-9])`) : null;
+    const row = rows.find((r) => r.submission_id && (!key || key.test(JSON.stringify(r.student))));
     if (!row) throw new Error("no submission");
     return row.submission_id as string;
   }

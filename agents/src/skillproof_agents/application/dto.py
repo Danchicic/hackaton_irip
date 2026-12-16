@@ -34,6 +34,8 @@ class SandboxRef(Schema):
     gateway_url: str = Field(min_length=1)
     token: SecretStr
     workdir: str = "/workspace"
+    # Chat only: whether the selected attempt's project is running. `stopped` — launch it with `app_deploy`.
+    status: Literal["running", "stopped"] | None = None
 
 
 class RequirementSource(Schema):

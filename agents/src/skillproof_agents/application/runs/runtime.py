@@ -14,6 +14,7 @@ from skillproof_agents.application.interfaces.clock import Clock
 from skillproof_agents.application.interfaces.events import RunEventBus
 from skillproof_agents.application.interfaces.journal import ToolJournal
 from skillproof_agents.application.interfaces.llm import ChatModelFactory
+from skillproof_agents.application.interfaces.locks import ProfileLock
 from skillproof_agents.application.interfaces.sandbox import SandboxClientFactory
 from skillproof_agents.application.interfaces.uow import UnitOfWorkFactory
 from skillproof_agents.application.memory.service import MemoryService
@@ -50,6 +51,7 @@ class GraphRuntime:
     limits: RunLimits
     tool_settings: ToolSettings
     store: BaseStore | None = None
+    profile_lock: ProfileLock | None = None
 
     def base_deps(
         self, *, run_id: UUID, emitter: RunEmitter, prompt: Prompt, max_tool_calls: int, max_steps: int

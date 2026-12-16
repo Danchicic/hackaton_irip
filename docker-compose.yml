@@ -1,41 +1,63 @@
 # SkillProof: the whole system in one compose project (docs/architecture.md).
-# Start everything:            docker compose up -d --build   → http://localhost:8080
-# Backend without agents:      AGENT_CLIENT=fake docker compose up -d postgres redis minio minio-init migrate api worker scheduler
+#
+# Organiser start (preflight, build, migrations, seed, readiness):   ./start.sh      → see README.md
+# Only Nginx is published (HTTP_PORT, all interfaces, for a phone in the same network). Databases, Redis,
+# MinIO, Qdrant, the API, the agents and the detectors stay inside the compose network.
+# Developer ports on 127.0.0.1 (tests, psql):  docker compose -f docker-compose.yml -f compose.dev.yaml up -d
+#
+# Settings and secrets come from the root `.env` (template: `.env.example`). `./start.sh` generates the
+# service secrets that are missing and refuses to start without the model provider settings.
+# Docker Hub images are pulled through mirror.gcr.io and pinned by digest (no anonymous Docker Hub rate limit).
 name: skillproof
 
 x-agents-env: &agents-env
   APP_ENV: dev
   LOG_FORMAT: ${LOG_FORMAT:-console}
-  DATABASE_URL: postgresql+psycopg://agents:agents@agents-postgres:5432/agents
+  DATABASE_URL: postgresql+psycopg://agents:${AGENTS_POSTGRES_PASSWORD:?run ./start.sh}@agents-postgres:5432/agents
   QDRANT_URL: http://qdrant:6333
-  AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:-dev-agents-token}
-  # LLM_PROVIDER (fake|openai), OPENAI_BASE_URL, OPENAI_API_KEY, LLM_MODEL, EMBEDDING_* come from
-  # agents/.env (env_file below); defaults live in agents config: fake model, no network.
-  SANDBOX_CLIENT: ${SANDBOX_CLIENT:-gateway}
+  AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:?run ./start.sh}
+  LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-}
+  LLM_STRUCTURED_METHOD: ${LLM_STRUCTURED_METHOD:-json_schema}
+  LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-60}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+  EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-256}
+  SANDBOX_CLIENT: gateway
   BACKEND_URL: http://api:8000
 
 x-backend: &backend
   build:
     context: ./backend
-  image: skillproof-backend:dev
-  env_file:
-    - path: ./backend/.env
-      required: false
+  image: skillproof-backend:local
   environment: &backend-env
     ENV: development
-    LOG_FORMAT: console
-    DATABASE_URL: postgresql+asyncpg://skillproof:skillproof@postgres:5432/skillproof
+    LOG_FORMAT: ${LOG_FORMAT:-console}
+    DATABASE_URL: postgresql+asyncpg://skillproof:${POSTGRES_PASSWORD:?run ./start.sh}@postgres:5432/skillproof
     REDIS_URL: redis://redis:6379/0
     S3_ENDPOINT: http://minio:9000
-    S3_PUBLIC_ENDPOINT: http://localhost:59000
+    S3_PUBLIC_ENDPOINT: http://minio:9000
     S3_ACCESS_KEY: skillproof
-    S3_SECRET_KEY: skillproof-secret
+    S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?run ./start.sh}
+    JWT_SECRET: ${JWT_SECRET:?run ./start.sh}
     COOKIE_SECURE: "false"
-    AGENT_CLIENT: ${AGENT_CLIENT:-http}
-    AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:-dev-agents-token}
-    AGENTS_URL: ${AGENTS_URL:-http://agents:8100}
+    AGENT_CLIENT: http
+    AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:?run ./start.sh}
+    AGENTS_URL: http://agents:8100
     SANDBOX_PROVIDER: local_docker
+    SANDBOX_IMAGE: skillproof-sandbox:local
+    # A sandbox keeps a nested Docker with the built app. On a 6 GB / 30 GB machine four hours of them fill the
+    # disk after a few runs; AssistantAgent redeploys a stopped one on request (app_deploy).
+    SANDBOX_TTL_S: ${SANDBOX_TTL_S:-3600}
     SANDBOX_GATEWAY_URL: http://api:8000/internal/sandboxes
+    DETECTOR_CODE_URL: http://detector-code:8200
+    DETECTOR_TEXT_URL: http://detector-text:8200
+    DETECTOR_SERVICE_TOKEN: ${DETECTOR_SERVICE_TOKEN:?run ./start.sh}
+    AI_DETECTION_CODE_ENABLED: ${AI_DETECTION_CODE_ENABLED:-true}
+    AI_DETECTION_TEXT_ENABLED: ${AI_DETECTION_TEXT_ENABLED:-true}
+    # Longer than the detectors' own limit (600 s), so a slow request ends with their error, not ours.
+    DETECTOR_TIMEOUT_S: "660"
   depends_on: &backend-deps
     postgres:
       condition: service_healthy
@@ -44,15 +66,38 @@ x-backend: &backend
     minio-init:
       condition: service_completed_successfully
 
+x-detector: &detector
+  build:
+    context: ./detector
+  image: skillproof-detector:local
+  environment: &detector-env
+    DETECTOR_SERVICE_TOKEN: ${DETECTOR_SERVICE_TOKEN:?run ./start.sh}
+    HF_HOME: /models
+    HF_TOKEN: ${HF_TOKEN:-}
+    LOG_FORMAT: ${LOG_FORMAT:-console}
+    DETECTOR_NUM_THREADS: "2"
+    DETECTOR_TIMEOUT_S: "600"
+  expose:
+    - "8200"
+  volumes:
+    - hf-cache:/models
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8200/health', timeout=3).status == 200 else 1)"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+    # First start downloads the weights (~640 MB together) into the hf-cache volume.
+    # The backend does not wait for the detectors: a disabled or failed detector never blocks the app.
+    start_period: 600s
+  restart: unless-stopped
+
 services:
   postgres:
-    image: postgres:17-alpine
+    image: mirror.gcr.io/library/postgres:17.12-alpine@sha256:92cf783251e15ab4849b717fed7a9ee04a1044e324113c2af1464316750855fd
     environment:
       POSTGRES_USER: skillproof
-      POSTGRES_PASSWORD: skillproof
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./start.sh}
       POSTGRES_DB: skillproof
-    ports:
-      - "55432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -60,27 +105,27 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
-    ports:
-      - "56379:6379"
+    image: mirror.gcr.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   minio:
     # minio/minio is no longer published on Docker Hub; pgsty/minio is a maintained build of the same server.
-    image: pgsty/minio:latest
+    image: mirror.gcr.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: skillproof
-      MINIO_ROOT_PASSWORD: skillproof-secret
-    ports:
-      - "59000:9000"
-      - "59001:9001"
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?run ./start.sh}
     volumes:
       - minio-data:/data
     healthcheck:
@@ -88,38 +133,51 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   minio-init:
-    image: pgsty/minio:latest
+    image: mirror.gcr.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     depends_on:
       minio:
         condition: service_healthy
+    environment:
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?run ./start.sh}
     entrypoint: >
       /bin/sh -c "
-      mc alias set local http://minio:9000 skillproof skillproof-secret &&
+      mc alias set local http://minio:9000 skillproof \"$$MINIO_ROOT_PASSWORD\" >/dev/null &&
       mc mb --ignore-existing local/methodology local/submissions local/logs
       "
+    restart: "no"
 
   migrate:
     <<: *backend
     command: ["alembic", "upgrade", "head"]
     restart: "no"
 
+  # Build-only: the image every local_docker sandbox runs (Docker-in-Docker with git, curl and a registry mirror).
+  sandbox-image:
+    build:
+      context: ./sandbox
+    image: skillproof-sandbox:local
+    entrypoint: ["true"]
+    restart: "no"
+
   api:
     <<: *backend
-    ports:
-      - "8000:8000"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       <<: *backend-deps
       migrate:
         condition: service_completed_successfully
+      sandbox-image:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   worker:
     <<: *backend
@@ -130,6 +188,9 @@ services:
       <<: *backend-deps
       migrate:
         condition: service_completed_successfully
+      sandbox-image:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
   scheduler:
     <<: *backend
@@ -138,16 +199,34 @@ services:
       <<: *backend-deps
       migrate:
         condition: service_completed_successfully
+    restart: unless-stopped
+
+  # One-shot, idempotent: organiser accounts, disciplines, published assignments and synthetic works
+  # (organizer-kit/seed.yaml). Re-running keeps existing accounts, passwords, works, grades and profiles.
+  seed:
+    <<: *backend
+    command: ["skillproof", "organizer", "--kit", "/kit"]
+    environment:
+      <<: *backend-env
+      SKILLPROOF_TEACHER_PASSWORD: ${SKILLPROOF_TEACHER_PASSWORD:?set SKILLPROOF_TEACHER_PASSWORD in .env}
+      SKILLPROOF_STUDENT_PASSWORD: ${SKILLPROOF_STUDENT_PASSWORD:?set SKILLPROOF_STUDENT_PASSWORD in .env}
+    volumes:
+      - ./organizer-kit:/kit:ro
+    depends_on:
+      <<: *backend-deps
+      migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    restart: "no"
 
   # --- agents service (docs/agents/prd.md) ---
   agents-postgres:
-    image: postgres:17-alpine
+    image: mirror.gcr.io/library/postgres:17.12-alpine@sha256:92cf783251e15ab4849b717fed7a9ee04a1044e324113c2af1464316750855fd
     environment:
       POSTGRES_USER: agents
-      POSTGRES_PASSWORD: agents
+      POSTGRES_PASSWORD: ${AGENTS_POSTGRES_PASSWORD:?run ./start.sh}
       POSTGRES_DB: agents
-    ports:
-      - "55433:5432"
     volumes:
       - agents-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -155,11 +234,10 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   qdrant:
-    image: qdrant/qdrant:v1.20.0
-    ports:
-      - "56333:6333"
+    image: mirror.gcr.io/qdrant/qdrant:v1.20.0@sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd2
     volumes:
       - qdrant-data:/qdrant/storage
     healthcheck:
@@ -167,14 +245,12 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   agents-migrate:
     build: ./agents
-    image: skillproof-agents:dev
+    image: skillproof-agents:local
     command: ["alembic", "upgrade", "head"]
-    env_file:
-      - path: ./agents/.env
-        required: false
     environment: *agents-env
     depends_on:
       agents-postgres:
@@ -182,14 +258,9 @@ services:
     restart: "no"
 
   agents:
-    image: skillproof-agents:dev
+    image: skillproof-agents:local
     command: ["uvicorn", "skillproof_agents.main:app", "--factory", "--host", "0.0.0.0", "--port", "8100", "--no-access-log"]
-    env_file:
-      - path: ./agents/.env
-        required: false
     environment: *agents-env
-    ports:
-      - "8100:8100"
     depends_on:
       agents-migrate:
         condition: service_completed_successfully
@@ -203,11 +274,8 @@ services:
     restart: unless-stopped
 
   agents-worker:
-    image: skillproof-agents:dev
+    image: skillproof-agents:local
     command: ["python", "-m", "skillproof_agents.presentation.worker.main"]
-    env_file:
-      - path: ./agents/.env
-        required: false
     environment: *agents-env
     depends_on:
       agents-migrate:
@@ -216,18 +284,37 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # --- AI-generation detectors (docs/specs/irip-final/04-ai-detection.md), CPU only ---
+  detector-code:
+    <<: *detector
+    environment:
+      <<: *detector-env
+      DETECTOR_MODEL: code
+      DETECTOR_ENABLED: ${AI_DETECTION_CODE_ENABLED:-true}
+      DETECTOR_BATCH_SIZE: "4"
+    mem_limit: 1536m
+
+  detector-text:
+    <<: *detector
+    environment:
+      <<: *detector-env
+      DETECTOR_MODEL: text
+      DETECTOR_ENABLED: ${AI_DETECTION_TEXT_ENABLED:-true}
+    mem_limit: 2g
+
   # --- frontend + reverse proxy (docs/frontend/prd.md, section 13) ---
   frontend:
     build: ./frontend
-    image: skillproof-frontend:dev
+    image: skillproof-frontend:local
     expose:
       - "3000"
     restart: unless-stopped
 
   nginx:
-    image: nginx:1.27-alpine
+    image: mirror.gcr.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./organizer-kit/files:/usr/share/skillproof/kit:ro
     ports:
       - "${HTTP_PORT:-8080}:80"
     depends_on:
@@ -237,6 +324,8 @@ services:
 
 volumes:
   postgres-data:
+  redis-data:
   minio-data:
   agents-postgres-data:
   qdrant-data:
+  hf-cache:

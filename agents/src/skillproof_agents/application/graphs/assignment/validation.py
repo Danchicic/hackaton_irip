@@ -6,8 +6,11 @@ from typing import Literal
 
 from skillproof_agents.application.dto import AssignmentDraft, DraftRequirement
 from skillproof_agents.application.graphs.assignment.schemas import AssignmentProposal, SourceOut
+from skillproof_agents.domain.profile import parse_preference_ref
 
 _WORD = re.compile(r"[\wА-Яа-яЁё]+")
+# The teacher's refusal that removes the suggestion from the current draft.
+DECLINED_HERE = frozenset({"only_here", "unclear"})
 
 
 @dataclass(slots=True)
@@ -28,6 +31,10 @@ class ValidationContext:
     rules_to_cover: set[str] = field(default_factory=set)
     # preference ref ("preference:<id>@<version>") -> (statement, independent assignments) loaded for this turn
     preferences: dict[str, tuple[str, int]] = field(default_factory=dict)
+    # Offered preferences the selection matched to an operation and a means of checking: they cannot be skipped.
+    applicable_preferences: set[str] = field(default_factory=set)
+    # ref -> preference id the teacher may talk about in this turn: loaded, applied in this chat or disputed
+    feedback_refs: dict[str, str] = field(default_factory=dict)
     question_kind: str | None = None
     question_count: int | None = None
 
@@ -53,9 +60,28 @@ def chat_label(text: str, limit: int = 120) -> str:
     return f"Чат: «{excerpt}»"
 
 
+def preference_id_of(source_kind: str, ref: str | None) -> str | None:
+    parsed = parse_preference_ref(ref) if source_kind == "profile" else None
+    return parsed[0] if parsed else None
+
+
+def declined_here(proposal: AssignmentProposal) -> set[str]:
+    """Preference ids the teacher asked not to apply in this draft."""
+    return {
+        parsed[0]
+        for f in proposal.preference_feedback
+        if f.decision in DECLINED_HERE and (parsed := parse_preference_ref(f.ref)) is not None
+    }
+
+
+def carries_preference(requirement: DraftRequirement, preference_ids: set[str]) -> bool:
+    return any(preference_id_of(s.kind, s.ref) in preference_ids for s in requirement.sources)
+
+
 def normalize_proposal(proposal: AssignmentProposal, ctx: ValidationContext) -> AssignmentProposal:
     """Deterministic fixes that do not change meaning: chat sources point to this message."""
     current = {r.id: r for r in ctx.draft.requirements}
+    declined = declined_here(proposal)
     for op in proposal.requirement_ops:
         for source in op.sources:
             if source.kind == "chat" and not source.ref:
@@ -72,6 +98,9 @@ def normalize_proposal(proposal: AssignmentProposal, ctx: ValidationContext) -> 
                 if (src.kind, src.ref) not in given
             ]
             op.sources = [*kept, *op.sources]
+            if declined:
+                # The teacher refused the suggestion in this draft: the point loses the profile as its source.
+                op.sources = [src for src in op.sources if preference_id_of(src.kind, src.ref) not in declined]
             if op.text is None and op.check_hint is not None:
                 op.text = existing.text
             changed = (op.text is not None and op.text != existing.text) or (
@@ -94,6 +123,11 @@ def normalize_proposal(proposal: AssignmentProposal, ctx: ValidationContext) -> 
                 applied = (source.label or "").strip()
                 if applied.startswith("Ваш подход"):
                     applied = ""
+                if not applied:
+                    # The model did not say how it applied the preference: the point's own check (or text) in
+                    # this draft is that application, so the teacher still sees "why here" next to the source.
+                    applied = op.check_hint or op.text or (existing.check_hint or existing.text if existing else "")
+                    applied = (applied or "").strip().rstrip(".")
                 source.label = f"Ваш подход, подтверждённый в {count} заданиях: {statement.rstrip('.')}." + (
                     f" Здесь: {applied[:200]}" if applied else ""
                 )
@@ -144,7 +178,11 @@ def validate_proposal(proposal: AssignmentProposal, ctx: ValidationContext) -> l
                 errors.append(f"{label}: требование {op.requirement_id!r} отсутствует в черновике")
                 continue
             position, requirement = positions[op.requirement_id]
-            if requirement.is_manual and not explicitly_requested(requirement, position, ctx.teacher_text):
+            if (
+                requirement.is_manual
+                and not explicitly_requested(requirement, position, ctx.teacher_text)
+                and not carries_preference(requirement, declined_here(proposal))
+            ):
                 errors.append(
                     f"{label}: требование {op.requirement_id} изменено преподавателем вручную; "
                     "менять его можно только по явной просьбе"
@@ -206,6 +244,54 @@ def validate_proposal(proposal: AssignmentProposal, ctx: ValidationContext) -> l
                 "требование с источником memory (или добавь этот источник подходящему пункту через update), "
                 "либо укажи правило в skipped_rules с причиной, если к заданию оно не относится"
             )
+
+    builds_requirements = any(op.op in ("add", "update") for op in proposal.requirement_ops)
+    if ctx.mode == "message" and ctx.memory_enabled and ctx.preferences and builds_requirements:
+        # A preference selected for this assignment is either applied (a point cites it) or skipped with a
+        # reason: the teacher should not lose it silently because the model forgot it.
+        removed = {op.requirement_id for op in proposal.requirement_ops if op.op == "remove"}
+        ops = [op for op in proposal.requirement_ops if op.op != "remove"]
+        cited = {s.ref for op in ops for s in op.sources if s.kind == "profile"}
+        cited |= {
+            s.ref for r in ctx.draft.requirements if r.id not in removed for s in r.sources if s.kind == "profile"
+        }
+        skipped_prefs = {s.ref for s in proposal.skipped_preferences if s.reason.strip()}
+        refused = declined_here(proposal)
+        for ref in sorted((set(ctx.preferences) & ctx.applicable_preferences) - cited):
+            if preference_id_of("profile", ref) in refused:
+                continue
+            if ref in skipped_prefs:
+                statement = ctx.preferences[ref][0]
+                errors.append(
+                    f"Предпочтение {ref} («{statement}») подходит к этому заданию: для него уже найдены операция и "
+                    "способ проверки (operation, check_means в teacher_preferences). Не пропускай его, а примени к "
+                    "пункту об этой операции (источник profile с этим ref)"
+                )
+        for ref in sorted(set(ctx.preferences) - cited - skipped_prefs):
+            if preference_id_of("profile", ref) in refused:
+                continue
+            errors.append(
+                f"Предпочтение {ref} («{ctx.preferences[ref][0]}») не учтено: примени его к подходящему пункту "
+                "(источник profile с этим ref) или укажи в skipped_preferences с причиной"
+            )
+
+    touched = {op.requirement_id for op in proposal.requirement_ops if op.op in ("update", "remove")}
+    for index, feedback in enumerate(proposal.preference_feedback):
+        if feedback.ref not in ctx.feedback_refs:
+            errors.append(f"preference_feedback[{index}]: предпочтения {feedback.ref!r} нет в контексте этого хода")
+    declined = declined_here(proposal) & set(ctx.feedback_refs.values())
+    for requirement in ctx.draft.requirements:
+        if carries_preference(requirement, declined) and requirement.id not in touched:
+            position = positions[requirement.id][0]
+            errors.append(
+                f"Требование {position} ({requirement.id}) предложено по предпочтению, от которого преподаватель "
+                "отказался в этой работе: удали его (remove) или убери из него применение предпочтения (update)"
+            )
+    if any(f.decision == "unclear" for f in proposal.preference_feedback) and "?" not in proposal.message:
+        errors.append(
+            "Отказ от предпочтения неоднозначен: в message спроси, не применять его только в этой работе "
+            "или больше не предлагать"
+        )
 
     known = set(positions) | temp_ids
     for index, conflict in enumerate(proposal.conflicts):

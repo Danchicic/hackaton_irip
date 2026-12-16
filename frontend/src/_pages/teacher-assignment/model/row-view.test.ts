@@ -9,6 +9,7 @@ const row = (partial: Partial<SubmissionRow>): SubmissionRow => ({
   similarity_percent: 12,
   similarity_level: "low",
   ai_generation_percent: null,
+  ai_generation_status: "not_checked",
   requirements_passed: 5,
   requirements_total: 6,
   grade: null,

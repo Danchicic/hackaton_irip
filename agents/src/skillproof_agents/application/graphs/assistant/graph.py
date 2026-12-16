@@ -96,6 +96,8 @@ def build_assistant_graph(
             "submission_format": request["submission_format"],
             "requirements": request.get("requirements") or [],
             "report_available": bool(deps.report),
+            # `stopped`: the selected attempt's environment is not running; `app_deploy` launches it.
+            "sandbox_status": request.get("sandbox_status"),
             "available_tools": tools,
             "run_id": str(deps.run_id),
             "notes": notes,

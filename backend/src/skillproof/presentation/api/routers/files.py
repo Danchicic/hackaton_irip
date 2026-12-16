@@ -1,9 +1,10 @@
 import uuid
 from typing import Annotated
+from urllib.parse import quote
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import APIRouter, File, Form, UploadFile, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import Response
 
 from skillproof.application.files.service import FileService
 from skillproof.domain.common.files import FileKind
@@ -48,11 +49,18 @@ async def upload(
 @router.get(
     "/{file_id}/download",
     operation_id="downloadFile",
-    status_code=status.HTTP_307_TEMPORARY_REDIRECT,
-    summary="Проверка прав и редирект на presigned-ссылку (TTL 5 минут)",
-    response_class=RedirectResponse,
-    responses={307: {"description": "Redirect to the presigned URL"}},
+    summary="Проверка прав и содержимое файла (тот же origin, хранилище наружу не публикуется)",
+    response_class=Response,
+    responses={200: {"description": "File content", "content": {"application/octet-stream": {}}}},
 )
-async def download(file_id: uuid.UUID, actor: Actor, files: FromDishka[FileService]) -> RedirectResponse:
-    url = await files.download_url(actor, file_id)
-    return RedirectResponse(url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+async def download(file_id: uuid.UUID, actor: Actor, files: FromDishka[FileService]) -> Response:
+    stored, data = await files.download(actor, file_id)
+    return Response(
+        data,
+        media_type=stored.content_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(stored.original_name)}",
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

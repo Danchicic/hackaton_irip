@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { z } from "zod";
 
-import { applyApiErrors } from "@/shared/lib/form";
+import { applyApiErrors, useSubmitLock } from "@/shared/lib/form";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import {
@@ -105,7 +105,9 @@ function QuestionForm({
     else if (correct !== null && correct > index) form.setValue("correct_option", correct - 1);
   };
 
-  const submit = form.handleSubmit(async (values) => {
+  const lock = useSubmitLock();
+  // повторное нажатие до перерисовки не отправляет форму второй раз (скрытый дубль)
+  const submit = lock(form.handleSubmit(async (values) => {
     try {
       await onSubmit({
         text: values.text,
@@ -120,7 +122,7 @@ function QuestionForm({
         messages: DRAFT_ERROR_MESSAGES,
       });
     }
-  });
+  }));
 
   const title = `${initial ? "Изменить" : "Новый"} ${closed ? "закрытый" : "открытый"} вопрос`;
 

@@ -1,0 +1,69 @@
+[project]
+name = "skillproof-detector"
+version = "0.1.0"
+description = "SkillProof internal service: AI-generation probability for code (CodeGenDetect-CodeBert) and Russian text (ModernBERT ONNX) on CPU"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.168",
+    "uvicorn>=0.57",
+    "pydantic>=2.12",
+    "pydantic-settings>=2.16",
+    "numpy>=2.3",
+    "huggingface-hub>=2.7",
+    "tokenizers>=0.23.1,<1",  # 1.x dropped Tokenizer.encode, which the model card algorithm uses
+    "onnxruntime>=1.32",
+    "transformers>=5.27,<6",
+    "safetensors>=0.8",
+    "torch>=2.15",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9",
+    "httpx",
+    "ruff",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/skillproof_detector"]
+
+[tool.uv]
+# The service ships only as a Linux image; macOS is kept for local development and tests.
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
+
+# PyPI's Linux torch wheels (both x86_64 and aarch64) pull the CUDA toolkit since 2.x.
+# On Linux torch comes from the CPU-only index; macOS wheels on PyPI are CPU builds already.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "real_weights: downloads the pinned Hugging Face weights and runs real inference (opt-in: pytest -m real_weights)",
+]
+addopts = "-m 'not real_weights'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "BLE"]
+ignore = ["RUF001", "RUF002", "RUF003", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["BLE001", "N806"]

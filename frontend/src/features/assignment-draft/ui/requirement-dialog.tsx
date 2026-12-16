@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { applyApiErrors } from "@/shared/lib/form";
+import { applyApiErrors, useSubmitLock } from "@/shared/lib/form";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import {
@@ -76,14 +76,16 @@ function RequirementForm({
   const { errors, isSubmitting } = form.formState;
   const editing = Boolean(initial);
 
-  const submit = form.handleSubmit(async (values) => {
+  const lock = useSubmitLock();
+  // повторное нажатие до перерисовки не отправляет форму второй раз (скрытый дубль)
+  const submit = lock(form.handleSubmit(async (values) => {
     try {
       await onSubmit({ text: values.text, check_hint: values.check_hint || null });
       onClose();
     } catch (error) {
       applyApiErrors(error, form.setError, { fields: ["text", "check_hint"], messages: DRAFT_ERROR_MESSAGES });
     }
-  });
+  }));
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-5">

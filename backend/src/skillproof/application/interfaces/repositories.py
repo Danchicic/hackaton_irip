@@ -14,6 +14,7 @@ from skillproof.domain.assignments.entities import (
     Requirement,
 )
 from skillproof.domain.common.files import StoredFile
+from skillproof.domain.detection.entities import AiDetection
 from skillproof.domain.identity.entities import RefreshToken, User
 from skillproof.domain.reviews.entities import (
     AgentChat,
@@ -124,6 +125,10 @@ class AssignmentRepository(Repository[Assignment]):
     async def exists_with_title(self, teacher_id: uuid.UUID, title: str) -> bool:
         """A not deleted assignment of the teacher whose published version has this title."""
 
+    @abstractmethod
+    async def find_with_title(self, teacher_id: uuid.UUID, title: str) -> Assignment | None:
+        """The oldest not deleted assignment of the teacher with a version of this title."""
+
 
 class AssignmentVersionRepository(Repository[AssignmentVersion]):
     @abstractmethod
@@ -164,6 +169,9 @@ class AttemptRepository(Repository[SubmissionAttempt]):
     async def list_by_submission(self, submission_id: uuid.UUID) -> Sequence[SubmissionAttempt]: ...
 
     @abstractmethod
+    async def get_by_idempotency_key(self, submission_id: uuid.UUID, key: str) -> SubmissionAttempt | None: ...
+
+    @abstractmethod
     async def list_current_for_assignment(self, assignment_id: uuid.UUID) -> Sequence[SubmissionAttempt]: ...
 
 
@@ -187,6 +195,10 @@ class SandboxRepository(Repository[Sandbox]):
     @abstractmethod
     async def active_for_attempt(self, attempt_id: uuid.UUID) -> Sandbox | None:
         """Latest sandbox that is not ``stopped``/``failed``."""
+
+    @abstractmethod
+    async def latest_for_attempt(self, attempt_id: uuid.UUID) -> Sandbox | None:
+        """Latest sandbox of the attempt in any status."""
 
     @abstractmethod
     async def list_expired(self, now: datetime) -> Sequence[Sandbox]: ...
@@ -252,3 +264,16 @@ class AgentRequestRepository(Repository[AgentRequest]):
 
     @abstractmethod
     async def has_active_for_attempt(self, attempt_id: uuid.UUID) -> bool: ...
+
+    @abstractmethod
+    async def active_for_attempt(self, attempt_id: uuid.UUID, kind: AgentRequestKind) -> AgentRequest | None: ...
+
+
+class AiDetectionRepository(Repository[AiDetection]):
+    @abstractmethod
+    async def get_for_attempt(self, attempt_id: uuid.UUID, *, lock: bool = False) -> AiDetection | None:
+        """``lock`` — ``SELECT … FOR UPDATE`` with a fresh read: claims and result writes are serialized."""
+
+    @abstractmethod
+    async def list_due(self, now: datetime, stuck_before: datetime, limit: int) -> Sequence[uuid.UUID]:
+        """Attempts whose calculation is due (``pending`` with a past ``next_attempt_at``) or stuck in ``running``."""

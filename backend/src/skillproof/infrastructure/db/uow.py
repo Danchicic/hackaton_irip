@@ -1,3 +1,4 @@
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from skillproof.application.interfaces.uow import UnitOfWork
@@ -34,6 +35,11 @@ class SqlUnitOfWork(UnitOfWork):
         self.similarity = sql.SqlSimilarityRepository(session)
         self.agent_chats = sql.SqlAgentChatRepository(session)
         self.agent_requests = sql.SqlAgentRequestRepository(session)
+        self.ai_detections = sql.SqlAiDetectionRepository(session)
+
+    async def lock(self, name: str) -> None:
+        # transaction-scoped advisory lock: released by commit or rollback
+        await self._session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:name, 0))"), {"name": name})
 
     async def flush(self) -> None:
         await self._session.flush()
