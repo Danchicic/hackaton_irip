@@ -58,7 +58,7 @@ docker compose ps -a
 
 **Что уже есть после запуска.** Опубликованы задания: «ЛР 3. REST API пользователей (автопроверка)», «… (разбор в чате)», «ЛР 1. Сумма положительных чисел» с шаблоном, «Практика 2. Время отклика веб-сервиса (отчёт)» (документ) и «Практика 3. Проект на GitHub». Сданные работы, правило дисциплины, задание для историй 1 и 5, чаты, сценарии, анализы, вопросы, оценки и профиль преподавателя не создаются заранее: их делают в интерфейсе.
 
-**Учебные файлы** (`organizer-kit/files`): методички `users_api_metodichka.pdf`, `memory_*.pdf`, `practice2_metodichka.pdf`; проекты `users-api-correct.zip`, `users-api-no-auth.zip`, `users-api-hash-leak.zip`, `users-api-dup-201.zip`; шаблон и решения `similarity-*.zip`; отчёты `report-*.pdf|docx|txt`. Пересборка: `agents/.venv/bin/python e2e/tools/build_organizer_kit.py`.
+**Учебные файлы** (`organizer-kit/files`): методички `users_api_metodichka.pdf`, `memory_*.pdf`, `practice2_metodichka.pdf`; проекты `users-api-correct.zip`, `users-api-no-auth.zip`, `users-api-hash-leak.zip`, `users-api-dup-201.zip`; шаблон и решения `similarity-*.zip`; задание `books_api_zadanie.docx` (CRUD API на FastAPI + PostgreSQL с HTTP-тестами) и эталонное решение `books-api-crud.zip`; отчёты `report-*.pdf|docx|txt`. Пересборка: `agents/.venv/bin/python e2e/tools/build_organizer_kit.py`.
 
 ## Остановка и повторный запуск
 

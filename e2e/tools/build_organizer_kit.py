@@ -169,7 +169,7 @@ def main() -> None:
 
     methodology = FIX / "methodology"
     for name in ("users_api_metodichka.pdf", "memory_a_registration.pdf", "memory_b_booking.pdf",
-                 "memory_c_courses.pdf"):
+                 "memory_c_courses.pdf", "books_api_zadanie.docx"):
         files[name] = (methodology / name).read_bytes()
 
     for app in sorted((FIX / "apps").iterdir()):

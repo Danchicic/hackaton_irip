@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      # Training credentials for a local stand, not a real secret.
+      POSTGRES_DB: books
+      POSTGRES_USER: books
+      POSTGRES_PASSWORD: books
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # TCP check: the temporary server used during initdb listens on a socket only.
+      test: ["CMD-SHELL", "pg_isready -h localhost -U books -d books"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://books:books@db:5432/books
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build: .
+    profiles: ["test"]
+    environment:
+      BASE_URL: http://api:8000
+    command: ["pytest", "-v", "-p", "no:cacheprovider"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db-data:
