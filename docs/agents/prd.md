@@ -76,7 +76,7 @@
 ```
 agents/                      # код сервиса; спецификации — в docs/agents/
   CLAUDE.md
-  pyproject.toml  uv.lock  Dockerfile  alembic.ini  .env.example
+  pyproject.toml  uv.lock  Dockerfile  alembic.ini
   migrations/
   src/skillproof_agents/
     domain/
@@ -351,7 +351,7 @@ student: { feedback: [{requirement_id, text}] }      # только по тре�
 **Откуда берутся правила [доп.].** Память состоит из двух частей: явные правила дисциплины (этот раздел выше) и профиль предпочтений, выведенный из чатов (ниже). Источники явных правил:
 
 1. **Страница «Правила дисциплин»** (`/teacher/rules`, прокси бэкенда `/api/teacher/memory`). Правило действует сразу, без порога подтверждений.
-2. **Сид для демо.** `skillproof import` в бэкенде заводит правила из `seed.yaml` через тот же API.
+2. **Импорт.** `skillproof import` в бэкенде заводит правила из `memory_rules` seed-файла через тот же API. Тестовый засев стенда (`organizer-kit/seed.yaml`) правил не создаёт.
 
 `POST /memory/rules` принимает `source_ref` и по нему идемпотентен. Повторы по смыслу при записи не сливаются: их объединяет AssignmentAgent при сборке черновика (`assignment-agent.md`, п. 2).
 

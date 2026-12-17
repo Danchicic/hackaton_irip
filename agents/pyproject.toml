@@ -21,6 +21,7 @@ dependencies = [
     "structlog>=25",
     "pypdf>=7",
     "python-docx",
+    "pyyaml>=6.0.4",
 ]
 
 [dependency-groups]

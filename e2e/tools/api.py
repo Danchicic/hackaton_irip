@@ -1,15 +1,23 @@
-"""Small API client for smoke checks of the running stack (not a substitute for the browser stories)."""
+"""Small API client for smoke checks of the e2e stand (not a substitute for the browser stories).
+
+The e2e checks never touch the main stand: they run against the separate compose project of compose.e2e.yaml.
+"""
 
 import io
 import json
+import os
 import time
 import zipfile
 from pathlib import Path
 
 import httpx
 
-BASE = "http://localhost:8080"
 ROOT = Path(__file__).resolve().parents[2]
+BASE = os.environ.get("SKILLPROOF_URL", "http://localhost:8090")
+# `docker compose` of the e2e stand; run with cwd=ROOT.
+COMPOSE = ["docker", "compose", "-f", "docker-compose.yml", "-f", "compose.e2e.yaml"]
+# Compose network of the e2e stand (project name from compose.e2e.yaml).
+NETWORK = "skillproof-e2e_default"
 
 
 class Api:

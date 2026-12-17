@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { type APIRequestContext, request } from "@playwright/test";
+import { BASE_URL } from "./env";
 
-const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:8080";
 /** Set by global-setup for this invocation (fresh per run, stored in the gitignored run file). */
 export const PASSWORD = process.env.E2E_PASSWORD ?? "";
 

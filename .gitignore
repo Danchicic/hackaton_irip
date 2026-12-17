@@ -308,5 +308,5 @@ blob-report/
 e2e/.runs/
 e2e/.evidence/
 
-# Organiser stand: build logs and local state of ./start.sh
+# Organiser stand: local logs and state
 .skillproof/

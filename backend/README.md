@@ -19,27 +19,11 @@ curl localhost:8000/api/health
 | Redis | localhost:56379 |
 | MinIO (S3 / консоль) | http://localhost:59000 / http://localhost:59001, `skillproof` / `skillproof-secret` |
 
-Демо-данные по макету (синтетические):
-
-```bash
-docker compose run --rm --no-deps api skillproof import --file seed.example.yaml
-docker compose run --rm --no-deps api skillproof demo
-```
-
-Обе команды идемпотентны. `import` пишет сгенерированные пароли остальных студентов в `seed.example.passwords.csv` рядом с файлом (внутри контейнера; при локальном запуске — в `backend/`, файл в `.gitignore`).
-
-| Логин | Пароль | Кто |
-|---|---|---|
-| `teacher` | `teacher123` | Анна Сергеевна: Веб-разработка (ИКБО-01-23, ИКБО-02-23, ИКБО-04-24), Базы данных (УЭБО-01-23) |
-| `student` | `student123` | Дмитрий Алексеев, ИКБО-01-23 |
-| `student2` | `student123` | второй студент ИКБО-01-23: Лабораторная №3 упала на развёртывании (`KeyError: 'DATABASE_URL'`) |
-| `teacher_db`, `teacher_os` | `teacher123` | преподаватели «Баз данных» и «Операционных систем» у ИКБО-01-23 |
-
-`skillproof demo` создаёт работы со статусами «Идёт приём», «На проверке», «Проверено» в форматах GitHub и файл, сдачи, результаты проверки, индивидуальные вопросы, замечания и оценки (экраны 1, 6, 7, С1–С5а). Практическая №2 по «Базам данных» у `student` не сдана — на ней показывается сдача файлом.
+Тестовые данные задаёт один файл — `organizer-kit/seed.yaml`. Его засевает сервис `seed` при каждом `docker compose up -d`, вручную — `skillproof organizer --kit ../organizer-kit`. Учётные записи: `teacher`, `teacher2`, `student1`, `student2`, пароль совпадает с логином.
 
 ## Агенты
 
-`AGENT_CLIENT=fake` (по умолчанию) — детерминированный `FakeAgentClient`, все экраны работают без агентного сервиса. Для настоящего сервиса: `AGENT_CLIENT=http`, `AGENTS_URL` (в compose `http://agents:8100`), `AGENTS_SERVICE_TOKEN`. Можно задать в `backend/.env` или окружении перед `docker compose up`.
+`AGENT_CLIENT=fake` (по умолчанию) — детерминированный `FakeAgentClient`, все экраны работают без агентного сервиса. Для настоящего сервиса: `AGENT_CLIENT=http`, `AGENTS_URL` (в compose `http://agents:8100`), `AGENTS_SERVICE_TOKEN`. На стенде и при запуске вне Docker они заданы в корневом `settings.yaml` (секции `dev.backend` и `local.backend`).
 
 ## Песочницы
 
@@ -48,12 +32,11 @@ docker compose run --rm --no-deps api skillproof demo
 ## Локальная разработка
 
 ```bash
-cd backend
-cp .env.example .env
+cd backend                      # настройки — секция local.backend корневого settings.yaml
 uv sync
 docker compose -f ../docker-compose.yml up -d postgres redis minio minio-init
 uv run alembic upgrade head
-uv run skillproof import --file seed.example.yaml && uv run skillproof demo
+uv run skillproof organizer --kit ../organizer-kit
 uv run uvicorn skillproof.main:app --reload --port 8000
 uv run taskiq worker skillproof.worker:broker          # отдельный терминал
 uv run taskiq scheduler skillproof.worker:scheduler    # отдельный терминал
@@ -62,10 +45,10 @@ uv run taskiq scheduler skillproof.worker:scheduler    # отдельный те
 ## CLI
 
 ```bash
-uv run skillproof import --file seed.yaml     # синоним: skillproof seed seed.yaml
-uv run skillproof demo
+uv run skillproof organizer --kit ../organizer-kit   # тестовые данные стенда
+uv run skillproof import --file seed.yaml     # структура и пользователи из своего файла; синоним: skillproof seed
 uv run skillproof set-password --login teacher
-uv run skillproof deactivate-user --login ikbo0123-05
+uv run skillproof deactivate-user --login student2
 uv run skillproof openapi                     # → docs/api/openapi.json
 ```
 

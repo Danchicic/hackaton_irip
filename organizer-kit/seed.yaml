@@ -1,10 +1,10 @@
-# Organiser stand data (`skillproof organizer --kit /kit`, run by the `seed` compose service on every start).
-# Idempotent: existing accounts keep their passwords, existing assignments and works are not touched.
-# Passwords are NOT here: SKILLPROOF_TEACHER_PASSWORD and SKILLPROOF_STUDENT_PASSWORD from the root .env
-# are set when an account is created. All people and works are synthetic.
+# The only source of test data of the project (`skillproof organizer --kit /kit`, run by the `seed` compose
+# service on every start). Idempotent: existing assignments are not touched.
+# The password of every account is its login, set again on every run. All people are synthetic.
 #
-# What is deliberately NOT seeded (the organiser does it in the UI): the discipline rule and the assignment of
+# What is deliberately NOT seeded (done in the UI): submitted works, the discipline rule and the assignment of
 # story 1 (and story 5 on top of it), chats, scenarios, analyses, questions, grades, teacher profile.
+# Works to upload are in organizer-kit/files (served at /kit/).
 
 structure:
   institutes:
@@ -13,6 +13,8 @@ structure:
       courses:
         - number: 3
           groups: [ПИ-31]
+        - number: 4
+          groups: [ИКБО-01-23]
   disciplines:
     - Разработка веб-API
     - Проектирование баз данных
@@ -26,16 +28,10 @@ structure:
     - {login: teacher2, role: teacher, full_name: Петров Игорь Валентинович, short_name: Игорь Валентинович}
     - {login: student1, role: student, group: ПИ-31, full_name: Алексеев Дмитрий, short_name: Дмитрий Алексеев}
     - {login: student2, role: student, group: ПИ-31, full_name: Борисова Мария, short_name: Мария Борисова}
-    - {login: student3, role: student, group: ПИ-31, full_name: Власов Игорь, short_name: Игорь Власов}
-    - {login: student4, role: student, group: ПИ-31, full_name: Гусева Елена, short_name: Елена Гусева}
-    - {login: student5, role: student, group: ПИ-31, full_name: Денисов Артём, short_name: Артём Денисов}
-    - {login: student6, role: student, group: ПИ-31, full_name: Ершова Полина, short_name: Полина Ершова}
-    - {login: student7, role: student, group: ПИ-31, full_name: Зайцев Кирилл, short_name: Кирилл Зайцев}
-    - {login: student8, role: student, group: ПИ-31, full_name: Иванова Дарья, short_name: Дарья Иванова}
   teaching_load:
     # «Разработка веб-API» has no rules: story 1 creates the rule there. teacher2 teaches the same discipline
     # and must not see teacher's rule; «Проектирование баз данных» is the second discipline of teacher.
-    - {teacher: teacher, discipline: Разработка веб-API, groups: [ПИ-31]}
+    - {teacher: teacher, discipline: Разработка веб-API, groups: [ПИ-31, ИКБО-01-23]}
     - {teacher: teacher, discipline: Проектирование баз данных, groups: [ПИ-31]}
     - {teacher: teacher2, discipline: Разработка веб-API, groups: [ПИ-31]}
 
@@ -61,7 +57,7 @@ assignments:
     methodology: files/users_api_metodichka.pdf
     requirements: *users_api
 
-  # Story 4: a correct project already submitted by student6; the chat is bound to this attempt.
+  # Story 4: the student uploads users-api-correct.zip; the teacher discusses the work in the chat.
   - title: ЛР 3. REST API пользователей (разбор в чате)
     teacher: teacher
     discipline: Разработка веб-API
@@ -70,10 +66,8 @@ assignments:
     feedback: manual
     methodology: files/users_api_metodichka.pdf
     requirements: *users_api
-    submissions:
-      - {student: student6, file: files/users-api-correct.zip}
 
-  # Story 3: three works on one starter template (A original, B renamed copy, C independent).
+  # Story 3: works on one starter template (files/similarity-sub-{a,b,c}.zip: original, renamed copy, independent).
   - title: ЛР 1. Сумма положительных чисел
     teacher: teacher
     discipline: Разработка веб-API
@@ -84,10 +78,6 @@ assignments:
     requirements:
       - text: Функция solve возвращает сумму положительных чисел списка.
         hint: Вызвать solve на списке с отрицательными числами
-    submissions:
-      - {student: student3, file: files/similarity-sub-a.zip}
-      - {student: student4, file: files/similarity-sub-b.zip}
-      - {student: student5, file: files/similarity-sub-c.zip}
 
   # AI-detection, document: the student uploads one of files/report-*.{pdf,docx,txt}.
   - title: Практика 2. Время отклика веб-сервиса (отчёт)

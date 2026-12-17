@@ -10,7 +10,7 @@
 
 ## В составе всей системы
 
-Сервисы `agents-postgres`, `qdrant`, `agents-migrate`, `agents`, `agents-worker` входят в корневой `docker-compose.yml`: `docker compose up -d --build` из корня репозитория поднимает их вместе с backend (`AGENT_CLIENT=http`). Ключ модели и `LLM_PROVIDER=openai` задаются в `agents/.env` (подхватывается корневым compose). `agents/compose.yaml` ниже — только для автономной разработки без backend; он занимает те же порты (55433, 56333, 8100), поэтому одновременно с корневым стеком его не запускайте.
+Сервисы `agents-postgres`, `qdrant`, `agents-migrate`, `agents`, `agents-worker` входят в корневой `docker-compose.yml`: `docker compose up -d --build` из корня репозитория поднимает их вместе с backend (`AGENT_CLIENT=http`). Ключ и модель задаются в корневом `.env`, остальные настройки — секция `dev.agents` корневого `settings.yaml`. `agents/compose.yaml` ниже — только для автономной разработки без backend; он занимает те же порты (55433, 56333, 8100), поэтому одновременно с корневым стеком его не запускайте.
 
 ## Быстрый старт без сети
 
@@ -49,7 +49,7 @@ LLM_PROVIDER=openai OPENAI_BASE_URL=https://.../v1 OPENAI_API_KEY=... LLM_MODEL=
 
 ## Переменные окружения
 
-Полный список с значениями по умолчанию — в `.env.example` и `src/skillproof_agents/config.py`. Главные:
+Полный список со значениями по умолчанию — в `src/skillproof_agents/config.py`. Значения для стенда и запуска вне Docker — секции `dev.agents` и `local.agents` корневого `settings.yaml` (выбирается `APP_ENV`, по умолчанию `local`). Провайдер модели и ключ — в корневом `.env`, переменные окружения важнее обоих файлов. Главные:
 
 | Переменная | Назначение |
 |---|---|

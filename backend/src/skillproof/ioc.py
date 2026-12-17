@@ -8,7 +8,6 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from taskiq import AsyncBroker
 
-from skillproof.application.academic.demo import DemoBuilder
 from skillproof.application.academic.organizer import OrganizerSeeder
 from skillproof.application.academic.seed import SeedImporter, UserAdminService
 from skillproof.application.agents.processor import AgentRequestProcessor
@@ -185,7 +184,6 @@ class RequestProvider(Provider):
         + provide(AgentRequestProcessor)
         + provide(SeedImporter)
         + provide(UserAdminService)
-        + provide(DemoBuilder)
         + provide(OrganizerSeeder)
     )
 

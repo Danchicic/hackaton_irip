@@ -1,0 +1,80 @@
+# Settings of the SkillProof services that are safe to commit: development values only, nothing personal.
+# The model provider and its key live in the root `.env` (template `.env.example`), never here.
+#
+# A service reads the section <APP_ENV>.<service> (service: backend, agents, detector):
+#   dev    the stand of docker-compose.yml (compose sets APP_ENV=dev); addresses are compose service names
+#   local  a service run on the host (`uv run ...`) against the ports of compose.dev.yaml; used when APP_ENV is unset
+#   test   no section: tests run on the defaults of config.py
+# Priority: environment variables > root .env > this file > defaults in config.py.
+#
+# The Postgres and MinIO containers in docker-compose.yml are created with the same passwords as below:
+# change both places together, then recreate the volumes (`docker compose down -v`).
+
+dev:
+  backend: &dev-backend
+    env: development
+    log_format: console
+    database_url: postgresql+asyncpg://skillproof:skillproof@postgres:5432/skillproof
+    redis_url: redis://redis:6379/0
+    s3_endpoint: http://minio:9000
+    s3_public_endpoint: http://minio:9000
+    s3_access_key: skillproof
+    s3_secret_key: skillproof-secret
+    jwt_secret: dev-jwt-secret-for-the-local-stand-only
+    cookie_secure: false
+    agent_client: http
+    agents_url: http://agents:8100
+    agents_service_token: &agents-token dev-agents-token
+    sandbox_provider: local_docker
+    sandbox_image: skillproof-sandbox:local
+    # A sandbox keeps a nested Docker with the built app. On a 6 GB / 30 GB machine four hours of them fill the
+    # disk after a few runs; AssistantAgent redeploys a stopped one on request (app_deploy).
+    sandbox_ttl_s: 3600
+    sandbox_gateway_url: http://api:8000/internal/sandboxes
+    ai_detection_code_enabled: true
+    ai_detection_text_enabled: true
+    detector_code_url: http://detector-code:8200
+    detector_text_url: http://detector-text:8200
+    detector_service_token: &detector-token dev-detector-token
+    # Longer than the detectors' own limit (600 s), so a slow request ends with their error, not ours.
+    detector_timeout_s: 660
+
+  agents: &dev-agents
+    log_format: console
+    database_url: postgresql+psycopg://agents:agents@agents-postgres:5432/agents
+    qdrant_url: http://qdrant:6333
+    agents_service_token: *agents-token
+    llm_provider: openai
+    llm_structured_method: json_schema
+    llm_timeout_s: 60
+    embedding_dimensions: 256
+    sandbox_client: gateway
+    backend_url: http://api:8000
+
+  detector: &dev-detector
+    service_token: *detector-token
+    num_threads: 2
+    timeout_s: 600
+
+local:
+  backend:
+    <<: *dev-backend
+    database_url: postgresql+asyncpg://skillproof:skillproof@localhost:55432/skillproof
+    redis_url: redis://localhost:56379/0
+    s3_endpoint: http://localhost:59000
+    s3_public_endpoint: http://localhost:59000
+    agents_url: http://localhost:8100
+    sandbox_gateway_url: http://localhost:8000/internal/sandboxes
+    # Turn a detector on when it runs (compose.dev.yaml publishes them on 8201 and 8202).
+    ai_detection_code_enabled: false
+    ai_detection_text_enabled: false
+    detector_code_url: http://localhost:8201
+    detector_text_url: http://localhost:8202
+
+  agents:
+    <<: *dev-agents
+    database_url: postgresql+psycopg://agents:agents@localhost:55433/agents
+    qdrant_url: http://localhost:56333
+    backend_url: http://localhost:8000
+
+  detector: *dev-detector

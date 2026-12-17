@@ -66,7 +66,7 @@
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
 | `DETECTOR_MODEL` | обязательна | `code` или `text` |
-| `DETECTOR_SERVICE_TOKEN` | обязательна | общий секрет с backend; если пуст, `/health` отвечает `error` |
+| `DETECTOR_SERVICE_TOKEN` | обязательна | общий секрет с backend; если пуст, `/health` отвечает `error`. На стенде — `service_token` в секции `dev.detector` корневого `settings.yaml` |
 | `DETECTOR_ENABLED` | `true` | `false` переводит сервис в `disabled`, веса не скачиваются |
 | `HF_HOME` | `/models` в образе | кэш весов, постоянный том |
 | `HF_TOKEN` | — | необязательный токен Hugging Face |

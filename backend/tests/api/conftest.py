@@ -1,13 +1,13 @@
-"""API tests run the real application against a throwaway PostgreSQL database.
+"""API tests run the real application against a throwaway PostgreSQL, never the stand's database.
 
-External services (agents, MinIO, Redis, task queue, GitHub) are replaced by fakes. The database comes from
-the compose stand with dev ports (`docker compose -f docker-compose.yml -f compose.dev.yaml up -d postgres`)
-or any PostgreSQL at TEST_ADMIN_DSN; the tests are skipped when it is not reachable.
+External services (agents, MinIO, Redis, task queue, GitHub) are replaced by fakes. By default a PostgreSQL
+container is started for the session through testcontainers; TEST_ADMIN_DSN points the tests at another
+dedicated server instead. Without Docker the tests are skipped.
 """
 
 import os
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import date, timedelta
 
 import asyncpg
@@ -50,7 +50,7 @@ from tests.fakes.adapters import (
     StubAgentClient,
 )
 
-ADMIN_DSN = os.environ.get("TEST_ADMIN_DSN", "postgresql://skillproof:skillproof@localhost:55432/skillproof")
+POSTGRES_IMAGE = "mirror.gcr.io/library/postgres:17.12-alpine"
 TEST_DB = f"skillproof_test_{uuid.uuid4().hex[:8]}"
 PASSWORD = "secret-pass-1"
 
@@ -67,13 +67,34 @@ class FakesProvider(Provider):
 
 
 @pytest.fixture(scope="session")
-async def database_url() -> AsyncIterator[str]:
+def admin_dsn() -> Iterator[str]:
+    explicit = os.environ.get("TEST_ADMIN_DSN")
+    if explicit:
+        yield explicit
+        return
+    # Docker Desktop exposes the socket under ~/.docker/run, which Ryuk cannot mount; inside the VM it is here.
+    os.environ.setdefault("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
+    from testcontainers.community.postgres import PostgresContainer
+
+    postgres = PostgresContainer(POSTGRES_IMAGE, username="test", password="test", dbname="test", driver=None)
     try:
-        admin = await asyncpg.connect(ADMIN_DSN, timeout=3)
+        postgres.start()
+    except Exception as exc:  # noqa: BLE001 - any Docker failure means "no database for these tests"
+        pytest.skip(f"Docker is unavailable for the test PostgreSQL: {type(exc).__name__}")
+    try:
+        yield postgres.get_connection_url()
+    finally:
+        postgres.stop()
+
+
+@pytest.fixture(scope="session")
+async def database_url(admin_dsn: str) -> AsyncIterator[str]:
+    try:
+        admin = await asyncpg.connect(admin_dsn, timeout=10)
     except (OSError, asyncpg.PostgresError) as exc:
-        pytest.skip(f"PostgreSQL is not reachable ({type(exc).__name__}); run `docker compose up -d postgres`")
+        pytest.skip(f"PostgreSQL is not reachable ({type(exc).__name__})")
     await admin.execute(f'CREATE DATABASE "{TEST_DB}"')
-    url = ADMIN_DSN.replace("postgresql://", "postgresql+asyncpg://").rsplit("/", 1)[0] + f"/{TEST_DB}"
+    url = admin_dsn.replace("postgresql://", "postgresql+asyncpg://").rsplit("/", 1)[0] + f"/{TEST_DB}"
     engine = create_async_engine(url)
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))

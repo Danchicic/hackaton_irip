@@ -22,7 +22,7 @@ pnpm check               # lint + typecheck + test + build
 
 ### Локальная разработка с backend
 
-- **Без Nginx**: `pnpm dev` + backend на `:8000`. REST работает через rewrites из `next.config.ts` (`API_PROXY_TARGET`, см. `.env.example`). WebSocket через rewrites не проксируется.
+- **Без Nginx**: `pnpm dev` + backend на `:8000`. REST работает через rewrites из `next.config.ts` (`API_PROXY_TARGET`, по умолчанию `http://localhost:8000`). WebSocket через rewrites не проксируется.
 - **С Nginx (WS, один origin как в проде)**: `pnpm dev` + backend на `:8000` + Nginx с `../nginx/dev.conf` (команда в шапке файла), открыть http://localhost:8080.
 - Backend в dev должен выставлять `COOKIE_SECURE=false`, иначе refresh-cookie не сохранится на http.
 

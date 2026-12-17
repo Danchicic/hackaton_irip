@@ -1,63 +1,52 @@
 # SkillProof: the whole system in one compose project (docs/architecture.md).
 #
-# Organiser start (preflight, build, migrations, seed, readiness):   ./start.sh      → see README.md
+# Start (build, migrations, seed; returns once the stand is ready):   docker compose up -d  → README.md
 # Only Nginx is published (HTTP_PORT, all interfaces, for a phone in the same network). Databases, Redis,
-# MinIO, Qdrant, the API, the agents and the detectors stay inside the compose network.
+# MinIO, Qdrant, the API, the agents and the detectors stay inside the compose network. Nginx starts after
+# the seed has finished, so an open login page means a ready stand.
 # Developer ports on 127.0.0.1 (tests, psql):  docker compose -f docker-compose.yml -f compose.dev.yaml up -d
 #
-# Settings and secrets come from the root `.env` (template: `.env.example`). `./start.sh` generates the
-# service secrets that are missing and refuses to start without the model provider settings.
+# Settings: the root `.env` holds only the model provider and its key (template `.env.example`); compose refuses
+# to start without them. Everything else is the `dev` section of the root settings.yaml, mounted into the
+# backend, agents and detector containers. The Postgres and MinIO passwords below match settings.yaml.
 # Docker Hub images are pulled through mirror.gcr.io and pinned by digest (no anonymous Docker Hub rate limit).
 name: skillproof
 
-x-agents-env: &agents-env
+x-postgres-image: &postgres-image mirror.gcr.io/library/postgres:17.12-alpine@sha256:92cf783251e15ab4849b717fed7a9ee04a1044e324113c2af1464316750855fd
+x-minio-image: &minio-image mirror.gcr.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+
+# Services configured by settings.yaml: they read the section dev.<service> of the mounted file.
+x-settings-env: &settings-env
   APP_ENV: dev
-  LOG_FORMAT: ${LOG_FORMAT:-console}
-  DATABASE_URL: postgresql+psycopg://agents:${AGENTS_POSTGRES_PASSWORD:?run ./start.sh}@agents-postgres:5432/agents
-  QDRANT_URL: http://qdrant:6333
-  AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:?run ./start.sh}
-  LLM_PROVIDER: ${LLM_PROVIDER:-openai}
-  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
-  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-  LLM_MODEL: ${LLM_MODEL:-}
-  LLM_STRUCTURED_METHOD: ${LLM_STRUCTURED_METHOD:-json_schema}
-  LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-60}
-  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
-  EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-256}
-  SANDBOX_CLIENT: gateway
-  BACKEND_URL: http://api:8000
+  SKILLPROOF_SETTINGS_FILE: /etc/skillproof/settings.yaml
+  # The images default to json logs; the stand prints them for people.
+  LOG_FORMAT: console
+
+x-settings-volume: &settings-volume ./settings.yaml:/etc/skillproof/settings.yaml:ro
+
+x-agents: &agents
+  image: skillproof-agents:local
+  environment:
+    <<: *settings-env
+    OPENAI_BASE_URL: ${OPENAI_BASE_URL:?set OPENAI_BASE_URL in .env (template .env.example)}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in .env (template .env.example)}
+    LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL in .env (template .env.example)}
+    EMBEDDING_MODEL: ${EMBEDDING_MODEL:?set EMBEDDING_MODEL in .env (template .env.example)}
+    # Optional, provider-specific: passed only when set in .env, otherwise settings.yaml applies.
+    LLM_STRUCTURED_METHOD:
+    LLM_TIMEOUT_S:
+    EMBEDDING_DIMENSIONS:
+  volumes:
+    - *settings-volume
 
 x-backend: &backend
   build:
     context: ./backend
   image: skillproof-backend:local
-  environment: &backend-env
-    ENV: development
-    LOG_FORMAT: ${LOG_FORMAT:-console}
-    DATABASE_URL: postgresql+asyncpg://skillproof:${POSTGRES_PASSWORD:?run ./start.sh}@postgres:5432/skillproof
-    REDIS_URL: redis://redis:6379/0
-    S3_ENDPOINT: http://minio:9000
-    S3_PUBLIC_ENDPOINT: http://minio:9000
-    S3_ACCESS_KEY: skillproof
-    S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?run ./start.sh}
-    JWT_SECRET: ${JWT_SECRET:?run ./start.sh}
-    COOKIE_SECURE: "false"
-    AGENT_CLIENT: http
-    AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:?run ./start.sh}
-    AGENTS_URL: http://agents:8100
-    SANDBOX_PROVIDER: local_docker
-    SANDBOX_IMAGE: skillproof-sandbox:local
-    # A sandbox keeps a nested Docker with the built app. On a 6 GB / 30 GB machine four hours of them fill the
-    # disk after a few runs; AssistantAgent redeploys a stopped one on request (app_deploy).
-    SANDBOX_TTL_S: ${SANDBOX_TTL_S:-3600}
-    SANDBOX_GATEWAY_URL: http://api:8000/internal/sandboxes
-    DETECTOR_CODE_URL: http://detector-code:8200
-    DETECTOR_TEXT_URL: http://detector-text:8200
-    DETECTOR_SERVICE_TOKEN: ${DETECTOR_SERVICE_TOKEN:?run ./start.sh}
-    AI_DETECTION_CODE_ENABLED: ${AI_DETECTION_CODE_ENABLED:-true}
-    AI_DETECTION_TEXT_ENABLED: ${AI_DETECTION_TEXT_ENABLED:-true}
-    # Longer than the detectors' own limit (600 s), so a slow request ends with their error, not ours.
-    DETECTOR_TIMEOUT_S: "660"
+  command: ["uvicorn", "skillproof.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+  environment: *settings-env
+  volumes:
+    - *settings-volume
   depends_on: &backend-deps
     postgres:
       condition: service_healthy
@@ -70,16 +59,15 @@ x-detector: &detector
   build:
     context: ./detector
   image: skillproof-detector:local
+  command: ["uvicorn", "skillproof_detector.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8200", "--no-access-log", "--workers", "1"]
   environment: &detector-env
-    DETECTOR_SERVICE_TOKEN: ${DETECTOR_SERVICE_TOKEN:?run ./start.sh}
+    <<: *settings-env
     HF_HOME: /models
     HF_TOKEN: ${HF_TOKEN:-}
-    LOG_FORMAT: ${LOG_FORMAT:-console}
-    DETECTOR_NUM_THREADS: "2"
-    DETECTOR_TIMEOUT_S: "600"
   expose:
     - "8200"
   volumes:
+    - *settings-volume
     - hf-cache:/models
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8200/health', timeout=3).status == 200 else 1)"]
@@ -93,10 +81,10 @@ x-detector: &detector
 
 services:
   postgres:
-    image: mirror.gcr.io/library/postgres:17.12-alpine@sha256:92cf783251e15ab4849b717fed7a9ee04a1044e324113c2af1464316750855fd
+    image: *postgres-image
     environment:
       POSTGRES_USER: skillproof
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./start.sh}
+      POSTGRES_PASSWORD: skillproof  # = dev.backend.database_url in settings.yaml
       POSTGRES_DB: skillproof
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -121,11 +109,12 @@ services:
 
   minio:
     # minio/minio is no longer published on Docker Hub; pgsty/minio is a maintained build of the same server.
-    image: mirror.gcr.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
-    command: server /data --console-address ":9001"
+    image: *minio-image
+    command: ["minio", "server", "/data", "--console-address", ":9001"]
     environment:
+      # = dev.backend.s3_access_key / s3_secret_key in settings.yaml
       MINIO_ROOT_USER: skillproof
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?run ./start.sh}
+      MINIO_ROOT_PASSWORD: skillproof-secret
     volumes:
       - minio-data:/data
     healthcheck:
@@ -136,17 +125,15 @@ services:
     restart: unless-stopped
 
   minio-init:
-    image: mirror.gcr.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    image: *minio-image
     depends_on:
       minio:
         condition: service_healthy
-    environment:
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?run ./start.sh}
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 skillproof \"$$MINIO_ROOT_PASSWORD\" >/dev/null &&
-      mc mb --ignore-existing local/methodology local/submissions local/logs
-      "
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        mc alias set local http://minio:9000 skillproof skillproof-secret >/dev/null &&
+        mc mb --ignore-existing local/methodology local/submissions local/logs
     restart: "no"
 
   migrate:
@@ -165,6 +152,7 @@ services:
   api:
     <<: *backend
     volumes:
+      - *settings-volume
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       <<: *backend-deps
@@ -183,6 +171,7 @@ services:
     <<: *backend
     command: ["taskiq", "worker", "skillproof.worker:broker", "--workers", "1", "--max-async-tasks", "20"]
     volumes:
+      - *settings-volume
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       <<: *backend-deps
@@ -206,11 +195,8 @@ services:
   seed:
     <<: *backend
     command: ["skillproof", "organizer", "--kit", "/kit"]
-    environment:
-      <<: *backend-env
-      SKILLPROOF_TEACHER_PASSWORD: ${SKILLPROOF_TEACHER_PASSWORD:?set SKILLPROOF_TEACHER_PASSWORD in .env}
-      SKILLPROOF_STUDENT_PASSWORD: ${SKILLPROOF_STUDENT_PASSWORD:?set SKILLPROOF_STUDENT_PASSWORD in .env}
     volumes:
+      - *settings-volume
       - ./organizer-kit:/kit:ro
     depends_on:
       <<: *backend-deps
@@ -222,10 +208,10 @@ services:
 
   # --- agents service (docs/agents/prd.md) ---
   agents-postgres:
-    image: mirror.gcr.io/library/postgres:17.12-alpine@sha256:92cf783251e15ab4849b717fed7a9ee04a1044e324113c2af1464316750855fd
+    image: *postgres-image
     environment:
       POSTGRES_USER: agents
-      POSTGRES_PASSWORD: ${AGENTS_POSTGRES_PASSWORD:?run ./start.sh}
+      POSTGRES_PASSWORD: agents  # = dev.agents.database_url in settings.yaml
       POSTGRES_DB: agents
     volumes:
       - agents-postgres-data:/var/lib/postgresql/data
@@ -248,19 +234,17 @@ services:
     restart: unless-stopped
 
   agents-migrate:
+    <<: *agents
     build: ./agents
-    image: skillproof-agents:local
     command: ["alembic", "upgrade", "head"]
-    environment: *agents-env
     depends_on:
       agents-postgres:
         condition: service_healthy
     restart: "no"
 
   agents:
-    image: skillproof-agents:local
+    <<: *agents
     command: ["uvicorn", "skillproof_agents.main:app", "--factory", "--host", "0.0.0.0", "--port", "8100", "--no-access-log"]
-    environment: *agents-env
     depends_on:
       agents-migrate:
         condition: service_completed_successfully
@@ -274,9 +258,8 @@ services:
     restart: unless-stopped
 
   agents-worker:
-    image: skillproof-agents:local
+    <<: *agents
     command: ["python", "-m", "skillproof_agents.presentation.worker.main"]
-    environment: *agents-env
     depends_on:
       agents-migrate:
         condition: service_completed_successfully
@@ -290,7 +273,6 @@ services:
     environment:
       <<: *detector-env
       DETECTOR_MODEL: code
-      DETECTOR_ENABLED: ${AI_DETECTION_CODE_ENABLED:-true}
       DETECTOR_BATCH_SIZE: "4"
     mem_limit: 1536m
 
@@ -299,7 +281,6 @@ services:
     environment:
       <<: *detector-env
       DETECTOR_MODEL: text
-      DETECTOR_ENABLED: ${AI_DETECTION_TEXT_ENABLED:-true}
     mem_limit: 2g
 
   # --- frontend + reverse proxy (docs/frontend/prd.md, section 13) ---
@@ -317,9 +298,14 @@ services:
       - ./organizer-kit/files:/usr/share/skillproof/kit:ro
     ports:
       - "${HTTP_PORT:-8080}:80"
+    # Started last: when `docker compose up -d` returns, accounts and assignments are in place.
     depends_on:
-      - frontend
-      - api
+      frontend:
+        condition: service_started
+      api:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:

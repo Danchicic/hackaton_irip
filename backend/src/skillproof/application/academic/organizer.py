@@ -1,8 +1,8 @@
 """``skillproof organizer``: the organiser stand (organizer-kit/seed.yaml), safe to run on every start.
 
 What it does, idempotently:
-- imports the academic structure and accounts; a NEW account gets the role password from the environment,
-  an existing account keeps its password;
+- imports the academic structure and accounts; the password of every kit account is its login, set again on
+  each run, so the kit is the only source of the stand's accounts;
 - creates the published assignments of the kit (methodology, starter template, requirements with sources);
   an existing assignment is not changed, except that a deadline closer than ``MIN_DEADLINE_LEFT`` is moved
   forward so the kit stays usable on the day of the check;
@@ -40,7 +40,7 @@ from skillproof.domain.assignments.entities import (
     UpdatedBy,
     VersionStatus,
 )
-from skillproof.domain.common.errors import NotFoundError, ValidationError
+from skillproof.domain.common.errors import NotFoundError
 from skillproof.domain.common.files import FileKind
 from skillproof.domain.identity.entities import Role, User
 
@@ -134,24 +134,20 @@ class OrganizerSeeder:
         self._clock = clock
         self._settings = settings
 
-    async def run(self, kit: OrganizerKit, passwords: dict[Role, str]) -> OrganizerReport:
+    async def run(self, kit: OrganizerKit) -> OrganizerReport:
         report = OrganizerReport()
-        users = []
-        for user in kit.structure.users:
-            existing = await self._uow.users.get_by_login(user.login)
-            password = None if existing is not None else passwords.get(user.role)
-            if existing is None and not password:
-                raise ValidationError("organizer.password.missing", f"Нет пароля для роли {user.role.value}")
-            users.append(
-                SeedUser(
-                    login=user.login,
-                    full_name=user.full_name,
-                    short_name=user.short_name,
-                    role=user.role,
-                    password=password,
-                    group=user.group,
-                )
+        # Synthetic stand accounts: the password is the login (the importer resets a changed one).
+        users = [
+            SeedUser(
+                login=user.login,
+                full_name=user.full_name,
+                short_name=user.short_name,
+                role=user.role,
+                password=user.login,
+                group=user.group,
             )
+            for user in kit.structure.users
+        ]
         structure = SeedData(
             institutes=kit.structure.institutes,
             disciplines=kit.structure.disciplines,

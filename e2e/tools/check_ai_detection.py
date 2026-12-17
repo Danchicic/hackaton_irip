@@ -1,15 +1,14 @@
-"""Organizer check of the AI-generation percentage (spec 04, Д1–Д3) on a running stack.
+"""Check of the AI-generation percentage (spec 04, Д1–Д3) on the e2e stand (compose.e2e.yaml).
 
 Submits works through the public /api as seeded organizer students, waits for the teacher card to show the
 detection result, downloads the exact prepared input (GET …/ai-detection/input) and compares the service
 result with the independent reference computation (``e2e/tools/ai_reference.py``).
 
-    SKILLPROOF_TEACHER_PASSWORD=… SKILLPROOF_STUDENT_PASSWORD=… \\
-      uv run --project agents python e2e/tools/check_ai_detection.py \\
-        --github student7=https://github.com/<owner>/<repo> \\
-        --file student8=organizer-kit/files/report-generated.txt
+    uv run --project agents python e2e/tools/check_ai_detection.py \\
+        --github student1=https://github.com/<owner>/<repo> \\
+        --file student2=organizer-kit/files/report-generated.txt
 
-Each ``--github``/``--file`` pair is LOGIN=SOURCE; one student holds one attempt per assignment (a new
+Seeded accounts (organizer-kit/seed.yaml) log in with password = login. Each ``--github``/``--file`` pair is LOGIN=SOURCE; one student holds one attempt per assignment (a new
 submission is a new attempt of the same work). Output: one JSON line per work, no secrets.
 """
 
@@ -17,13 +16,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 import httpx
+from api import BASE
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB_TITLE = "Практика 3. Проект на GitHub"
@@ -54,7 +53,7 @@ def assignment_id(teacher: Client, title: str) -> str:
     for row in teacher.get("/api/teacher/assignments")["items"]:
         if row["title"] == title:
             return row["id"]
-    raise SystemExit(f"no assignment «{title}»: run ./start.sh first")
+    raise SystemExit(f"no assignment «{title}»: start the e2e stand first (compose.e2e.yaml)")
 
 
 def submit(
@@ -95,21 +94,20 @@ def wait_detection(teacher: Client, sid: str, attempt_before: str | None, timeou
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", default=os.environ.get("SKILLPROOF_URL", "http://localhost:8080"))
+    parser.add_argument("--base", default=BASE)
     parser.add_argument("--teacher", default="teacher")
     parser.add_argument("--github", action="append", default=[], metavar="LOGIN=URL")
     parser.add_argument("--file", action="append", default=[], metavar="LOGIN=PATH")
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--out", type=Path, default=ROOT / "e2e" / ".evidence" / "ai-detection")
     args = parser.parse_args()
-    tpw, spw = os.environ["SKILLPROOF_TEACHER_PASSWORD"], os.environ["SKILLPROOF_STUDENT_PASSWORD"]
-    teacher = Client(args.base, args.teacher, tpw)
+    teacher = Client(args.base, args.teacher, args.teacher)
     args.out.mkdir(parents=True, exist_ok=True)
     jobs = [("github", GITHUB_TITLE, item) for item in args.github] + [("file", FILE_TITLE, item) for item in args.file]
     for fmt, title, item in jobs:
         login, source = item.split("=", 1)
         aid = assignment_id(teacher, title)
-        student_id = Client(args.base, login, spw).get("/api/me")["id"]
+        student_id = Client(args.base, login, login).get("/api/me")["id"]
         sid_before = None
         try:
             sid_before = submission_of(teacher, aid, student_id)
@@ -118,9 +116,9 @@ def main() -> None:
             before = None
         started = time.monotonic()
         if fmt == "github":
-            submit(args.base, login, spw, aid, repo=source)
+            submit(args.base, login, login, aid, repo=source)
         else:
-            submit(args.base, login, spw, aid, file=(ROOT / source) if not Path(source).is_absolute() else Path(source))
+            submit(args.base, login, login, aid, file=(ROOT / source) if not Path(source).is_absolute() else Path(source))
         sid = sid_before or poll_submission(teacher, aid, student_id)
         card = wait_detection(teacher, sid, before, args.timeout)
         det = card["ai_detection"]

@@ -14,13 +14,13 @@ success, restores the dependency and checks that the data survived and that a re
   teacher sees the failure without a number; after recovery a rerun of the same attempt gives a percent without a
   new attempt or a changed grade.
 
-The provider is never driven to a zero balance: the 402 comes from a local stub. Run after ./start.sh:
+The provider is never driven to a zero balance: the 402 comes from a local stub. Run against the e2e stand (compose.e2e.yaml), never the main one:
 
-    set -a; . ./.env; set +a
+    docker compose -f docker-compose.yml -f compose.e2e.yaml up -d --build
     uv run --project agents python e2e/tools/check_failures.py
 
-Output: one JSON line per case (no secrets). Exit code 1 if any case failed. The agents are restored to the
-configuration from .env at the end, also after an error.
+Seeded accounts (organizer-kit/seed.yaml) log in with password = login. Output: one JSON line per case (no secrets). Exit
+code 1 if any case failed. The agents are restored to the configuration from .env at the end, also after an error.
 """
 
 from __future__ import annotations
@@ -38,9 +38,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from api import BASE, COMPOSE, NETWORK
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = os.environ.get("SKILLPROOF_URL", "http://localhost:8080")
 STUB = "skillproof-llm-stub"
 STUB_IMAGE = (
     "mirror.gcr.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e"
@@ -66,7 +66,7 @@ ZIP = ROOT / "organizer-kit" / "files" / "users-api-correct.zip"
 
 def compose(*args: str, env: dict[str, str] | None = None) -> None:
     subprocess.run(
-        ["docker", "compose", *args], cwd=ROOT, check=True, capture_output=True, env={**os.environ, **(env or {})}
+        [*COMPOSE, *args], cwd=ROOT, check=True, capture_output=True, env={**os.environ, **(env or {})}
     )
 
 
@@ -167,7 +167,7 @@ def model_failure_case(name: str, teacher: Client, student: Client, base_url: st
     }
     if name == "balance_402":
         probe = subprocess.run(
-            ["docker", "compose", "exec", "-T", "agents", "skillproof-agents", "check-provider"],
+            [*COMPOSE, "exec", "-T", "agents", "skillproof-agents", "check-provider"],
             cwd=ROOT,
             capture_output=True,
             text=True,
@@ -234,7 +234,7 @@ REPO = "https://github.com/Danchicic/eye_warmup_reminder_bot"
 
 def healthy(service: str) -> bool:
     out = subprocess.run(
-        ["docker", "compose", "ps", "--format", "{{.Health}}", service], cwd=ROOT, capture_output=True, text=True
+        [*COMPOSE, "ps", "--format", "{{.Health}}", service], cwd=ROOT, capture_output=True, text=True
     )
     return out.stdout.strip() == "healthy"
 
@@ -304,7 +304,7 @@ def detector_case(kind: str, teacher: Client, student: Client, stamp: str) -> di
 def agents_sql(query: str) -> str:
     """Read-only check in the agents database; values in the query are validated UUIDs."""
     out = subprocess.run(
-        ["docker", "compose", "exec", "-T", "agents-postgres", "psql", "-U", "agents", "-d", "agents", "-tAc", query],
+        [*COMPOSE, "exec", "-T", "agents-postgres", "psql", "-U", "agents", "-d", "agents", "-tAc", query],
         cwd=ROOT,
         check=True,
         capture_output=True,
@@ -346,8 +346,8 @@ def index_case(teacher: Client, stamp: str) -> dict[str, Any]:
 
 def main() -> int:
     stamp = time.strftime("%H%M%S")
-    teacher = Client("teacher", os.environ["SKILLPROOF_TEACHER_PASSWORD"])
-    student = Client("student8", os.environ["SKILLPROOF_STUDENT_PASSWORD"])
+    teacher = Client("teacher", "teacher")
+    student = Client("student2", "student2")
     results: list[dict[str, Any]] = []
     subprocess.run(["docker", "rm", "-f", STUB], capture_output=True)
     subprocess.run(
@@ -359,7 +359,7 @@ def main() -> int:
             "--name",
             STUB,
             "--network",
-            "skillproof_default",
+            NETWORK,
             STUB_IMAGE,
             "python",
             "-c",

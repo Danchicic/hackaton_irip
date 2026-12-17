@@ -1,6 +1,6 @@
 # Developer override: service ports on 127.0.0.1 only (backend API tests, psql, agents integration, debugging).
 #   docker compose -f docker-compose.yml -f compose.dev.yaml up -d
-# The organiser stand (./start.sh) does not use this file: only Nginx is published there.
+# The organiser stand (`docker compose up -d`) does not use this file: only Nginx is published there.
 services:
   postgres:
     ports: ["127.0.0.1:55432:5432"]

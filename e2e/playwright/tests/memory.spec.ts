@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { Api, poll } from "../support/api";
-import { FIXTURES, ROOT, memoryRun } from "../support/env";
+import { COMPOSE, FIXTURES, ROOT, memoryRun } from "../support/env";
 import {
   askAgent,
   editRequirement,
@@ -78,9 +78,9 @@ test("two replies become one preference that shapes the third draft", async ({ p
 
   // Restart the agent service (the profile must survive it) and sign in again.
   if (process.env.E2E_RESTART_AGENTS !== "0") {
-    execFileSync("docker", ["compose", "restart", "agents", "agents-worker"], { cwd: ROOT, stdio: "inherit" });
+    execFileSync("docker", [...COMPOSE, "restart", "agents", "agents-worker"], { cwd: ROOT, stdio: "inherit" });
     const health = () =>
-      execFileSync("docker", ["compose", "ps", "agents", "--format", "{{.Status}}"], { cwd: ROOT, encoding: "utf-8" });
+      execFileSync("docker", [...COMPOSE, "ps", "agents", "--format", "{{.Status}}"], { cwd: ROOT, encoding: "utf-8" });
     await poll(async () => health().includes("(healthy)"), 120_000, 3000);
   }
   await login(page, m.teacher);

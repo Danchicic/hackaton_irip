@@ -1,8 +1,8 @@
 """Create isolated synthetic accounts, disciplines and a group for one e2e run.
 
 Usage:  python3 e2e/seed/prepare.py [--run RUN_ID]
-Writes e2e/.runs/<RUN_ID>.json with logins/passwords and imports the structure into the running
-compose stack through `skillproof import` (idempotent). Nothing else in the database is touched.
+Writes e2e/.runs/<RUN_ID>.json with logins/passwords and imports the structure into the e2e stand
+(compose.e2e.yaml, never the main stand) through `skillproof import` (idempotent). Nothing else in the database is touched.
 Assignments, submissions and rules are NOT created here: the stories create them in the UI.
 """
 
@@ -58,7 +58,6 @@ def build(run: str, password: str) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", default=time.strftime("%m%d%H%M"))
-    parser.add_argument("--api-container", default="skillproof-api-1")
     args = parser.parse_args()
     # A fresh password per run (never the one from examples): taken from E2E_PASSWORD, which global-setup
     # generates once for all runs of one Playwright invocation; it is stored only in the gitignored run file.
@@ -69,9 +68,10 @@ def main() -> None:
     yaml_path = runs / f"{args.run}.seed.yaml"
     # JSON is valid YAML: no extra dependency needed.
     yaml_path.write_text(json.dumps(seed, ensure_ascii=False, indent=1), encoding="utf-8")
-    subprocess.run(["docker", "cp", str(yaml_path), f"{args.api_container}:/tmp/e2e-seed.yaml"], check=True)
-    subprocess.run(["docker", "exec", args.api_container, "skillproof", "import", "--file", "/tmp/e2e-seed.yaml",
-                    "--skip-memory"], check=True)
+    compose = ["docker", "compose", "-f", "docker-compose.yml", "-f", "compose.e2e.yaml"]
+    subprocess.run([*compose, "cp", str(yaml_path), "api:/tmp/e2e-seed.yaml"], cwd=ROOT, check=True)
+    subprocess.run([*compose, "exec", "-T", "api", "skillproof", "import", "--file", "/tmp/e2e-seed.yaml",
+                    "--skip-memory"], cwd=ROOT, check=True)
     (runs / f"{args.run}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in meta.items() if k != "password"}, ensure_ascii=False, indent=1))
 

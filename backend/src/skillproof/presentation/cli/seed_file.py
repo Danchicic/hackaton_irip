@@ -1,4 +1,4 @@
-"""YAML seed file → ``SeedData`` (format: ``backend/seed.example.yaml``)."""
+"""YAML seed file → ``SeedData`` (format: the ``structure`` section of ``organizer-kit/seed.yaml``)."""
 
 from datetime import date
 from pathlib import Path

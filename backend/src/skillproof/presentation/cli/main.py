@@ -8,11 +8,9 @@ from typing import Any
 import typer
 from dishka import AsyncContainer
 
-from skillproof.application.academic.demo import DemoBuilder
 from skillproof.application.academic.organizer import OrganizerSeeder, new_kit
 from skillproof.application.academic.seed import SeedImporter, UserAdminService
 from skillproof.domain.common.errors import DomainError
-from skillproof.domain.identity.entities import Role
 from skillproof.presentation.cli.openapi import DEFAULT_PATH, dump_openapi, render_openapi
 from skillproof.presentation.cli.seed_file import load_seed, parse_seed
 
@@ -47,7 +45,9 @@ def _run[T](action: Callable[[AsyncContainer], Awaitable[T]]) -> T:
 
 @app.command("import")
 def import_seed(
-    file: Path = typer.Option(..., "--file", "-f", exists=True, dir_okay=False, help="YAML, см. seed.example.yaml"),
+    file: Path = typer.Option(
+        ..., "--file", "-f", exists=True, dir_okay=False, help="YAML как structure в organizer-kit/seed.yaml"
+    ),
     skip_memory: bool = typer.Option(False, "--skip-memory", help="Не отправлять memory_rules в агентный сервис"),
 ) -> None:
     """Завести институты, группы, дисциплины, семестры, пользователей и нагрузку (идемпотентно)."""
@@ -77,46 +77,21 @@ def seed(file: Path = typer.Argument(..., exists=True, dir_okay=False)) -> None:
     import_seed(file=file, skip_memory=False)
 
 
-@app.command("demo")
-def demo() -> None:
-    """Создать демонстрационные работы, сдачи, результаты проверки и оценки (по макету)."""
-
-    async def action(c: AsyncContainer) -> Any:
-        return await (await c.get(DemoBuilder)).build()
-
-    report = _run(action)
-    typer.echo(f"assignments: {report.assignments}, submissions: {report.submissions}")
-    if report.skipped:
-        typer.echo("already present: " + "; ".join(report.skipped))
-
-
 @app.command("organizer")
 def organizer(
     kit: Path = typer.Option(..., "--kit", exists=True, file_okay=False, help="Папка organizer-kit с seed.yaml"),
 ) -> None:
     """Стенд организатора: учётные записи, задания и синтетические работы набора (идемпотентно).
 
-    Пароли новых учётных записей — из SKILLPROOF_TEACHER_PASSWORD и SKILLPROOF_STUDENT_PASSWORD.
+    Пароль каждой учётной записи набора совпадает с логином и восстанавливается при каждом запуске.
     """
-    import os
-
     import yaml
 
     raw: dict[str, Any] = yaml.safe_load((kit / "seed.yaml").read_text(encoding="utf-8")) or {}
-    passwords = {
-        Role.TEACHER: os.environ.get("SKILLPROOF_TEACHER_PASSWORD", ""),
-        Role.STUDENT: os.environ.get("SKILLPROOF_STUDENT_PASSWORD", ""),
-    }
-    for role, value in passwords.items():
-        if len(value) < 8:
-            typer.secho(
-                f"password for {role.value} accounts must be at least 8 characters", fg=typer.colors.RED, err=True
-            )
-            raise typer.Exit(2)
     data = new_kit(parse_seed(raw.get("structure") or {}), raw.get("assignments") or [], kit)
 
     async def action(c: AsyncContainer) -> Any:
-        return await (await c.get(OrganizerSeeder)).run(data, passwords)
+        return await (await c.get(OrganizerSeeder)).run(data)
 
     report = _run(action)
     typer.echo(f"users created: {report.created_users}")

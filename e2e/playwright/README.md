@@ -1,11 +1,11 @@
 # Браузерные e2e SkillProof
 
-Тесты проходят пользовательские истории из `docs/specs/skillproof-mvp-e2e.md` и основной сценарий долговременной памяти из `docs/specs/skillproof-long-term-memory.md`. Они работают на запущенном compose-стенде (`http://localhost:8080`) с реальной моделью и песочницами.
+Тесты проходят пользовательские истории из `docs/specs/skillproof-mvp-e2e.md` и основной сценарий долговременной памяти из `docs/specs/skillproof-long-term-memory.md`. Они работают на отдельном e2e-стенде (`compose.e2e.yaml`, http://localhost:8090) с реальной моделью и песочницами. Основной стенд и его данные тесты не трогают.
 
 ## Запуск
 
 ```bash
-docker compose up -d                       # стенд с агентами, AGENT_CLIENT=http
+docker compose -f docker-compose.yml -f compose.e2e.yaml up -d --build   # e2e-стенд (из корня)
 cd e2e/playwright && npm ci
 npx playwright test                        # все истории и память, ~30–40 минут
 npx playwright test tests/story-3-similarity.spec.ts
@@ -15,10 +15,10 @@ npx playwright test tests/ui-*                         # интерфейс и �
 npx playwright test --project=mobile-chrome            # только узкий экран
 ```
 
-- Перед тестами `support/global-setup.ts` создаёт для прогона отдельные синтетические учётки, дисциплины и группу через `e2e/seed/prepare.py` (`skillproof import`). Другие данные, в том числе учётные записи организатора, не затрагиваются. Пароль у каждого нового прогона свой: его генерирует `global-setup` (или берёт из `E2E_PASSWORD`) и хранит только в `e2e/.runs/<run>.json` (файл не попадает в git).
+- Перед тестами `support/global-setup.ts` создаёт для прогона отдельные синтетические учётки, дисциплины и группу через `e2e/seed/prepare.py` (`skillproof import` в `api` e2e-стенда). Чтобы начать с чистого стенда: `docker compose -f docker-compose.yml -f compose.e2e.yaml down -v` и `up -d`. Пароль у каждого нового прогона свой: его генерирует `global-setup` (или берёт из `E2E_PASSWORD`) и хранит только в `e2e/.runs/<run>.json` (файл не попадает в git).
 - Память получает свой прогон (`E2E_MEMORY_RUN`): профиль преподавателя заполняется только его репликами в чатах двух заданий.
 - Браузер по умолчанию — установленный Chrome (`channel: chrome`). Чтобы взять бандл Playwright, выполните `npx playwright install chromium` и `E2E_CHANNEL=chromium`.
-- Сценарий памяти перезапускает `agents` и `agents-worker` через `docker compose restart`. Выключается так: `E2E_RESTART_AGENTS=0`.
+- Сценарий памяти перезапускает `agents` и `agents-worker` e2e-стенда через `docker compose restart`. Выключается так: `E2E_RESTART_AGENTS=0`.
 - Скриншоты-доказательства пишутся в `e2e/.evidence/<run>-*.png`, трейсы упавших тестов — в `test-results/`.
 - Время каждой истории и её этапов пишется в аннотации теста (`timing`) и в `e2e/.evidence/<run>-timings.json` сразу после этапа, поэтому упавшая история оставляет время пройденных этапов.
 - Истории 1 и 5 связаны: история 1 записывает опубликованное задание (`assignment_id`, `version_id`, номер версии, id требований, отредактированный пункт) в `state.story1` файла прогона `e2e/.runs/<run>.json`, история 5 проверяет сдачу именно по этой версии. Историю 5 запускайте в том же прогоне после истории 1 (`E2E_RUN` одинаковый).

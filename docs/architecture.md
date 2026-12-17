@@ -56,13 +56,22 @@ frontend/           код frontend; CLAUDE.md
 detector/           детекторы ИИ-генерации (CodeBERT, ModernBERT), CPU
 sandbox/            образ изолированной среды local_docker (Docker-in-Docker)
 organizer-kit/      данные стенда организатора (seed.yaml) и учебные файлы (files/)
-docker-compose.yml  вся система; compose.dev.yaml — порты сервисов на 127.0.0.1 для разработки
-start.sh            запуск стенда одной командой
+docker-compose.yml  вся система; compose.dev.yaml — порты сервисов на 127.0.0.1 для разработки;
+                    compose.e2e.yaml — отдельный e2e-стенд (проект skillproof-e2e, порт 8090) для Playwright и e2e/tools
+settings.yaml       настройки сервисов по окружениям (dev — стенд в compose, local — запуск вне Docker)
+.env.example        шаблон единственного .env: провайдер модели и ключ
 ```
 
 ## Запуск
 
-Один `docker-compose.yml` в корне, поднимается командой `./start.sh` (корневой `README.md`): проверка окружения и настроек, сборка, миграции, засев, проверка реальной модели, изолированной среды и входа через прокси. Настройки и секреты — только корневой `.env` (шаблон `.env.example`); `backend/.env` и `agents/.env` используются лишь при запуске сервисов вне Docker. Образы Docker Hub тянутся через `mirror.gcr.io` и закреплены по digest. Наружу публикуется только Nginx; порты сервисов для тестов — `compose.dev.yaml` (только `127.0.0.1`).
+Один `docker-compose.yml` в корне, поднимается командой `docker compose up -d` (корневой `README.md`): сборка, миграции, засев; команда возвращается, когда стенд готов (`nginx` стартует после `seed`).
+
+Настройки в двух файлах в корне:
+
+- `.env` (в git не попадает, шаблон `.env.example`) — только провайдер модели и ключ, без них compose не стартует. Других `.env` в репозитории нет.
+- `settings.yaml` (в git) — всё остальное по окружениям: `dev` для стенда в compose, `local` для сервисов, запущенных через `uv run` на портах `compose.dev.yaml`. Это пароли баз и MinIO, JWT, токены между сервисами, адреса и флаги. Значения только для разработки. Сервис читает секцию `<APP_ENV>.<backend|agents|detector>`: compose задаёт `APP_ENV=dev` и монтирует файл, вне Docker по умолчанию `local`, тесты ставят `APP_ENV=test` и работают на значениях по умолчанию из кода. Приоритет: переменные окружения > `.env` > `settings.yaml` > значения по умолчанию. Контейнеры Postgres и MinIO создаются в `docker-compose.yml` с теми же паролями, что в `settings.yaml`. Образы Docker Hub тянутся через `mirror.gcr.io` и закреплены по digest. Наружу публикуется только Nginx; порты сервисов для отладки — `compose.dev.yaml` (только `127.0.0.1`).
+
+Тестовые данные стенда задаёт только `organizer-kit/seed.yaml` (сервис `seed`, пароль учётной записи равен логину). Тесты с данными стенда не связаны: unit- и API-тесты backend и интеграционные тесты agents поднимают временные PostgreSQL и Qdrant через testcontainers, Playwright и `e2e/tools` работают на отдельном e2e-стенде `compose.e2e.yaml` (свой compose-проект `skillproof-e2e` со своими томами, порт `8090`).
 
 | Сервис | Назначение |
 |---|---|

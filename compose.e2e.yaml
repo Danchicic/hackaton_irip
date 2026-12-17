@@ -1,0 +1,16 @@
+# Separate stand for the e2e checks (Playwright, e2e/tools): the same services as docker-compose.yml in their own
+# compose project, so containers, databases, MinIO and Qdrant never share data with the main stand.
+#   docker compose -f docker-compose.yml -f compose.e2e.yaml up -d --build      → http://localhost:8090
+#   docker compose -f docker-compose.yml -f compose.e2e.yaml down -v            (wipe the e2e data)
+# Both stands can run at once if Docker has enough memory (~2x); otherwise stop the main one.
+name: skillproof-e2e
+
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:${E2E_HTTP_PORT:-8090}:80"
+
+volumes:
+  # Detector weights are a download cache, not data: the e2e stand reuses the main stand's copy (~640 MB).
+  hf-cache:
+    name: skillproof_hf-cache

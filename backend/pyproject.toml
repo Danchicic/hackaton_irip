@@ -36,6 +36,7 @@ dev = [
     "pytest-asyncio",
     "types-pyyaml",
     "types-aioboto3[s3]",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 [build-system]
