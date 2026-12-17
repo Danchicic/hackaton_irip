@@ -1,6 +1,6 @@
 # SkillProof: the whole system in one compose project (docs/architecture.md).
 #
-# Start (build, migrations, seed; returns once the stand is ready):   docker compose up -d  → README.md
+# Start (build, migrations, seed; returns once the stand is ready):   docker compose up -d --build  → README.md
 # Only Nginx is published (HTTP_PORT, all interfaces, for a phone in the same network). Databases, Redis,
 # MinIO, Qdrant, the API, the agents and the detectors stay inside the compose network. Nginx starts after
 # the seed has finished, so an open login page means a ready stand.
@@ -24,8 +24,11 @@ x-settings-env: &settings-env
 
 x-settings-volume: &settings-volume ./settings.yaml:/etc/skillproof/settings.yaml:ro
 
+# Keep one build per :local tag. Bake exports targets in parallel, so consumers share
+# the image and pull policy, but must not inherit the build configuration.
 x-agents: &agents
   image: skillproof-agents:local
+  pull_policy: never
   environment:
     <<: *settings-env
     OPENAI_BASE_URL: ${OPENAI_BASE_URL:?set OPENAI_BASE_URL in .env (template .env.example)}
@@ -40,9 +43,8 @@ x-agents: &agents
     - *settings-volume
 
 x-backend: &backend
-  build:
-    context: ./backend
   image: skillproof-backend:local
+  pull_policy: never
   command: ["uvicorn", "skillproof.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
   environment: *settings-env
   volumes:
@@ -55,10 +57,18 @@ x-backend: &backend
     minio-init:
       condition: service_completed_successfully
 
-x-detector: &detector
-  build:
-    context: ./detector
+x-detector-image: &detector-image
   image: skillproof-detector:local
+  pull_policy: never
+  volumes:
+    - *settings-volume
+    - hf-cache:/models
+
+x-detector: &detector
+  <<: *detector-image
+  depends_on:
+    detector-image:
+      condition: service_completed_successfully
   command: ["uvicorn", "skillproof_detector.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8200", "--no-access-log", "--workers", "1"]
   environment: &detector-env
     <<: *settings-env
@@ -66,9 +76,6 @@ x-detector: &detector
     HF_TOKEN: ${HF_TOKEN:-}
   expose:
     - "8200"
-  volumes:
-    - *settings-volume
-    - hf-cache:/models
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8200/health', timeout=3).status == 200 else 1)"]
     interval: 15s
@@ -138,6 +145,7 @@ services:
 
   migrate:
     <<: *backend
+    build: ./backend
     command: ["alembic", "upgrade", "head"]
     restart: "no"
 
@@ -146,6 +154,7 @@ services:
     build:
       context: ./sandbox
     image: skillproof-sandbox:local
+    pull_policy: never
     entrypoint: ["true"]
     restart: "no"
 
@@ -268,6 +277,15 @@ services:
     restart: unless-stopped
 
   # --- AI-generation detectors (docs/specs/irip-final/04-ai-detection.md), CPU only ---
+  # Both detectors can start independently, including from an empty image store.
+  detector-image:
+    <<: *detector-image
+    build: ./detector
+    entrypoint: ["true"]
+    healthcheck:
+      disable: true
+    restart: "no"
+
   detector-code:
     <<: *detector
     environment:
@@ -287,6 +305,7 @@ services:
   frontend:
     build: ./frontend
     image: skillproof-frontend:local
+    pull_policy: never
     expose:
       - "3000"
     restart: unless-stopped
